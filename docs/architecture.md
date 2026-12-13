@@ -92,3 +92,5 @@ flowchart LR
 - **Apper og sikkerhetsoppsettet meldes, men endres ikke.** API-et kan ikke endre utvalget av repoer for en app, og
   sikkerhetsoppsettet gjelder alle repoene, så en feil der rammer alt.
 - **Offentlig repo.** Se [0001](decisions/0001-public-operations-repo.md).
+- **Ingen `pull_request_target`.** Automatisk merge av Dependabot kjører på `pull_request`, så den ikke avhenger av
+  en Actions-policy som tillater hendelsen. Se [0002](decisions/0002-no-pull-request-target.md).

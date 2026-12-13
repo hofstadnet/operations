@@ -11,6 +11,7 @@ grunnen.
 | Workeren `hofstadnet-web` og domenene hofstad.net og www.hofstad.net | `wrangler.jsonc` i hofstadnet-web | Workers Builds, ved hver endring i `main` |
 | Sikkerhetshoder, CSP og videresendinger på siden | `public/_headers` og `public/_redirects` i hofstadnet-web | Workers Builds |
 | Statussiden status.hofstad.net | `.upptimerc.yml` i status | Upptime og GitHub Pages i status |
+| Flyloggen flights.hofstad.net: Workeren, D1, R2, Access og innloggingen med Google | `infra/` og `wrangler.jsonc` i flights | «Infrastruktur» og «Deploy» i flights. Rekkefølgen står i `infra/README.md` der |
 | Utløpsdatoer for tokens, `security.txt` og domenet | `expiry.json` | «Utløper snart» varsler |
 | Kontroll av alt over | `github.json`, `certificates.json`, `infra/` | «Revisjon», «Sertifikatsjekk», avvikssjekken i `infra.yml` |
 
@@ -85,6 +86,9 @@ Logger og varsler er slått på i `wrangler.jsonc`.
 Statussiden publiseres av Upptime i repoet status med GitHub Pages (grenen `gh-pages`, domenet status.hofstad.net). Den
 trenger CNAME-posten i `infra/` og det verifiserte domenet.
 
+Flyloggen publiseres av «Deploy» i flights med wrangler. D1, R2, Access og innloggingen med Google settes av `infra/`
+der, og Google-klienten lages for hånd i Google Cloud. Se `infra/README.md` i flights.
+
 ## 5. Hemmeligheter i GitHub
 
 Alle lages av eieren. Navnene står i `github.json`. Begge miljøene i
@@ -103,6 +107,7 @@ miljøene, men er to forskjellige tokens: `tofu-plan` kan bare lese state.
 | status | miljøet `github-pages` | (ingen) | Bare grenen `gh-pages` |
 | status | miljøet `status` (variabel) | `STATUS_APP_ID` | HofstadNET Status, App ID |
 | status | miljøet `status` | `STATUS_APP_PRIVATE_KEY` | HofstadNET Status, privat nøkkel (`.pem`), bare `main` |
+| flights | miljøene `tofu-plan`, `cloudflare` og `production`, og `TOFU_ENABLED` i repoet | Se `github.json` | Tabellen i `infra/README.md` i flights |
 | operations | repoet (variabel) | `AUDIT_APP_CLIENT_ID` | HofstadNET Audit, App ID eller Client ID |
 | operations | miljøet `audit` | `AUDIT_APP_PRIVATE_KEY` | HofstadNET Audit, privat nøkkel (`.pem`) |
 
@@ -110,7 +115,8 @@ Byggetokenet `hofstadnet-web-builds` ligger i Cloudflare, ikke i GitHub.
 
 ### Hva som lagres utenfor GitHub
 
-Bare `TOFU_STATE_PASSPHRASE` lagres i passordbehandleren, fordi den ikke kan lages på nytt: uten den kan state ikke
+Bare `TOFU_STATE_PASSPHRASE` lagres i passordbehandleren (én for hofstadnet-web og én for flights), fordi den ikke kan
+lages på nytt: uten den kan state ikke
 dekrypteres, og alle ressursene må importeres på nytt. Tokens og app-nøkler lagres ikke noe annet sted. GitHub viser
 aldri verdien igjen, så trengs en verdi på nytt, for eksempel i et nytt miljø, lages en ny:
 

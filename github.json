@@ -219,6 +219,42 @@
         "Appen cloudflare-workers-and-pages (Workers Builds) må ha tilgang til hofstadnet-web i installasjonen."
       ]
     },
+    "flights": {
+      "visibility": "public",
+      "settings": {
+        "description": "Flylogg for paragliding og speedflying på flights.hofstad.net"
+      },
+      "rulesets": {
+        "Main protection": {
+          "extends": "main",
+          "rules": {
+            "pull_request": { "dismiss_stale_reviews_on_push": false },
+            "required_status_checks": {
+              "strict_required_status_checks_policy": true,
+              "required_status_checks": ["build", "e2e", "dependency-review", "workflow-security"]
+            }
+          }
+        }
+      },
+      "variables": { "TOFU_ENABLED": "true" },
+      "secrets": [],
+      "environments": {
+        "tofu-plan": {
+          "_about": "OpenTofu plan og drift. Bare main, uten godkjenning. Lesetokenet til Cloudflare, R2-tokenet som bare kan lese state, og verdiene infra trenger.",
+          "secrets": ["ALLOWED_USERS", "CLOUDFLARE_API_TOKEN_READ", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "OWNER_EMAIL", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
+        },
+        "cloudflare": {
+          "_about": "OpenTofu apply. Bare main, etter godkjenning. Skrivetokenet til Cloudflare og R2-tokenet som kan skrive state.",
+          "reviewers": [{ "team": "maintainers" }],
+          "prevent_self_review": false,
+          "secrets": ["ALLOWED_USERS", "CLOUDFLARE_API_TOKEN", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "OWNER_EMAIL", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
+        },
+        "production": {
+          "_about": "Publisering av Workeren med wrangler (deploy.yml). Bare main, uten godkjenning. Deploytokenet og verdiene Workeren trenger.",
+          "secrets": ["ALLOWED_USERS", "CLOUDFLARE_DEPLOY_TOKEN", "OWNER_EMAIL", "OWNER_ID", "OWNER_NAME", "TOKEN_KEY"]
+        }
+      }
+    },
     "status": {
       "visibility": "public",
       "settings": {

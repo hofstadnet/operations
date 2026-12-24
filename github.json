@@ -201,13 +201,9 @@
           }
         }
       },
-      "variables": { "FLIGHT_STATS_ENABLED": "true", "TOFU_ENABLED": "true" },
+      "variables": { "TOFU_ENABLED": "true" },
       "secrets": [],
       "environments": {
-        "flight-stats": {
-          "_about": "Ukentlig henting av flytallene (flight-stats.yml). Bare main, uten godkjenning. Personlig token fra Flylogg som bare kan lese.",
-          "secrets": ["FLYLOGG_TOKEN"]
-        },
         "tofu-plan": {
           "_about": "OpenTofu plan, drift og token-expiry. Bare main, uten godkjenning. Lesetokenet til Cloudflare og R2-tokenet som bare kan lese state.",
           "secrets": ["ALERT_EMAIL", "CLOUDFLARE_API_TOKEN_READ", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]

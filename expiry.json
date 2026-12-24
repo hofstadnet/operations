@@ -26,6 +26,12 @@
       "expires": "2027-11-22"
     },
     {
+      "name": "Flylogg-token «hofstad.net» (bare lesing)",
+      "used_by": "hofstadnet-web → miljøet flight-stats → FLYLOGG_TOKEN (flight-stats.yml henter flytallene hver mandag)",
+      "renew": "hofstadnet-web docs/operations.md «Oppdatere flystatistikken»",
+      "expires": "2027-12-24"
+    },
+    {
       "name": "Expires i security.txt for hofstad.net",
       "used_by": "hofstadnet-web public/.well-known/security.txt (RFC 9116: fila skal ikke brukes etter datoen)",
       "renew": "Sett ny Expires (høyst ett år fram) i hofstadnet-web public/.well-known/security.txt i en pull request. scripts/check-security-txt.mjs kontrollerer fila",

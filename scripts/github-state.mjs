@@ -247,7 +247,9 @@ export function createApi(token, { userAgent = "operations-settings" } = {}) {
 // over den. Grunnen står i live.notes.
 
 export const SKIP_LABELS = {
-  secrets: "navnene på hemmelighetene (krever Secrets: read)",
+  secrets: "navnene på hemmelighetene i repoene og miljøene (krever Secrets: read og Environments: read)",
+  org_secrets: "navnene på hemmelighetene i organisasjonen (krever Organization secrets: read)",
+  dependabot_secrets: "navnene på hemmelighetene til Dependabot (krever Dependabot secrets: read, i repoene og organisasjonen)",
   variables: "variablene, også i miljøene (krever Variables: read og Environments: read)",
   pages: "Pages (krever Pages: read)",
   environments: "miljøene (krever Actions: read)",
@@ -309,8 +311,8 @@ export async function readLive(api, config, { skip = [], repos: only } = {}) {
     if (!a.$status) live.ids.apps[slug] = a.id;
   }
   live.org.variables = want("variables") ? await readVariables(api, `/orgs/${org}/actions/variables`, note) : undefined;
-  live.org.secrets = await readSecretNames(optional, `/orgs/${org}/actions/secrets`);
-  live.org.dependabot_secrets = await readSecretNames(optional, `/orgs/${org}/dependabot/secrets`);
+  live.org.secrets = await readSecretNames(optional, `/orgs/${org}/actions/secrets`, "org_secrets");
+  live.org.dependabot_secrets = await readSecretNames(optional, `/orgs/${org}/dependabot/secrets`, "dependabot_secrets");
   // Regelsett for hele organisasjonen leses bare når fila har «org.rulesets»: på GitHub Free finnes de ikke (403).
   const orgRulesets = "rulesets" in config.org ? await optional("rulesets", `/orgs/${org}/rulesets?per_page=100`) : undefined;
   live.org.rulesets = orgRulesets ? await readRulesets(api, `/orgs/${org}/rulesets`, orgRulesets, live.ids) : undefined;
@@ -352,8 +354,8 @@ async function readVariables(api, path, note) {
   return Object.fromEntries(vars.map((v) => [v.name, v.value]));
 }
 
-async function readSecretNames(optional, path) {
-  const r = await optional("secrets", `${path}?per_page=100`);
+async function readSecretNames(optional, path, cat = "secrets") {
+  const r = await optional(cat, `${path}?per_page=100`);
   return r ? sortStrings(r.secrets.map((s) => s.name)) : undefined;
 }
 
@@ -440,7 +442,7 @@ async function readRepo(api, org, name, { optional, want, note, ids }) {
   }
   r.variables = want("variables") ? await readVariables(api, `${p}/actions/variables`, note) : undefined;
   r.secrets = await readSecretNames(optional, `${p}/actions/secrets`);
-  r.dependabot_secrets = await readSecretNames(optional, `${p}/dependabot/secrets`);
+  r.dependabot_secrets = await readSecretNames(optional, `${p}/dependabot/secrets`, "dependabot_secrets");
   const pages = await optional("pages", `${p}/pages`, { allow404: true });
   if (pages !== undefined) {
     r.pages = pages && {

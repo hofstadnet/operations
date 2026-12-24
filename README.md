@@ -117,8 +117,9 @@ Revisjonen leser innstillinger i hvert repo, noe `GITHUB_TOKEN` ikke kan. Den br
 
 Jobben hoppes over så lenge `AUDIT_APP_CLIENT_ID` ikke er satt, så sjekkene er grønne uten appen.
 
-Appen har bevisst ikke tilgang til hemmeligheter, variabler og Pages. Revisjonen hopper over dem og skriver det som
-merknad i saken. De kontrolleres når en eier kjører `node scripts/apply-settings.mjs`.
+Revisjonen kontrollerer også miljøene, Pages og navnene på hemmelighetene. Variablene hopper den over, fordi
+`actions/create-github-app-token` ikke kan be om den tilgangen. Det står som merknad i saken, og variablene kontrolleres
+når en eier kjører `node scripts/apply-settings.mjs`.
 
 ## Når et token eller en dato fornyes
 

@@ -6,10 +6,10 @@ name: Revisjon
 # samles i én sak, som oppdateres hver uke og lukkes av seg selv når alt er i orden.
 #
 # Lesingen gjøres med et token fra GitHub-appen «HofstadNET Audit», som bare har lesetilgang (Administration,
-# Organization administration og Members) og er installert på alle repoene. Client ID står i repovariabelen
-# AUDIT_APP_CLIENT_ID og nøkkelen i miljøet «audit» (bare main). Saken lages med GITHUB_TOKEN i dette repoet. Det appen
-# ikke kan lese (hemmeligheter, variabler, Pages), hoppes over og står som merknad i saken. Jobben hoppes over så lenge
-# AUDIT_APP_CLIENT_ID ikke er satt.
+# Environments, Pages, Secrets, Organization administration og Members) og er installert på alle repoene. Secrets gir
+# bare navnene, aldri verdiene. Client ID står i repovariabelen AUDIT_APP_CLIENT_ID og nøkkelen i miljøet «audit» (bare
+# main). Saken lages med GITHUB_TOKEN i dette repoet. Det appen ikke kan lese (variabler), hoppes over og står som
+# merknad i saken. Jobben hoppes over så lenge AUDIT_APP_CLIENT_ID ikke er satt.
 #
 # På pull requests kontrollerer jobben «validate» github.json og skriptene, uten nøkkel og uten nettverk. Den kjører på
 # alle pull requests, ikke bare når github.json eller scripts/ endres: «validate» er en påkrevd sjekk i regelsettet, så
@@ -68,6 +68,9 @@ jobs:
           permission-administration: read
           permission-organization-administration: read
           permission-members: read
+          permission-environments: read
+          permission-pages: read
+          permission-secrets: read # bare navnene
 
       - name: Kontroller grunnoppsettet
         id: check

@@ -5,13 +5,13 @@
 //   GH_TOKEN=... node scripts/audit.mjs [github.json]
 //   node scripts/audit.mjs --validate [github.json]   kontrollerer bare fila, uten nettverk
 //
-// Audit-appen har bare Administration, Organization administration og Members (lesing). Det appen ikke kan lese,
-// hoppes over (AUDIT_SKIP, og alt som gir 403), og det står en merknad under tabellen. Det kontrolleres i stedet
-// når en eier kjører scripts/apply-settings.mjs.
+// Audit-appen har bare lesetilgang. Det tokenet ikke kan lese, hoppes over (AUDIT_SKIP, og alt som gir 403), og det står
+// en merknad under tabellen. Det kontrolleres i stedet når en eier kjører scripts/apply-settings.mjs.
+// Variablene hoppes over fordi actions/create-github-app-token ikke kan be om «Variables».
 import { readFileSync } from "node:fs";
 import { createApi, diff, readLive, SKIP_LABELS, toTable, validateConfig } from "./github-state.mjs";
 
-const AUDIT_SKIP = ["secrets", "variables", "pages"];
+const AUDIT_SKIP = ["variables"];
 
 const args = process.argv.slice(2);
 const validateOnly = args.includes("--validate");

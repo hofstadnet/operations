@@ -402,6 +402,18 @@ test("Pages: endret domene og Pages som mangler", () => {
   assert.deepEqual(diff(config, live)[0].calls.map((c) => c.method), ["POST", "PUT"]);
 });
 
+test("Pages: _about er en kommentar, og uten domene sendes ikke https_enforced", () => {
+  const config = fixtureConfig();
+  config.repos.web.pages = { _about: "reserve uten domene", build_type: "workflow", https_enforced: true };
+  const live = liveFrom(config);
+  live.repos.web.pages = { build_type: "workflow", cname: null, https_enforced: true };
+  assert.deepEqual(diff(config, live), []);
+  live.repos.web.pages.cname = "www.example.org";
+  assert.deepEqual(diff(config, live)[0].calls, [{
+    method: "PUT", path: "/repos/acme/web/pages", body: { build_type: "workflow", cname: null },
+  }]);
+});
+
 test("deler som ikke kunne leses (undefined), hoppes over", () => {
   const config = fixtureConfig();
   const live = liveFrom(config);

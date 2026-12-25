@@ -32,6 +32,12 @@
       "expires": "2027-11-21"
     },
     {
+      "name": "Expires i security.txt for flights.hofstad.net",
+      "used_by": "flights public/.well-known/security.txt (RFC 9116: fila skal ikke brukes etter datoen)",
+      "renew": "Sett ny Expires (høyst ett år fram) i flights public/.well-known/security.txt i en pull request. Npm-skriptet check kontrollerer fila",
+      "expires": "2027-11-21"
+    },
+    {
       "name": "Domenet hofstad.net",
       "used_by": "Dynadot (registrar). Navnetjenerne peker til Cloudflare, og DS-posten for DNSSEC står der",
       "renew": "Dynadot → My Domains → hofstad.net → Renew. Slå gjerne på automatisk fornyelse",

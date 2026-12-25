@@ -61,6 +61,20 @@ flowchart LR
   compare -->|"oppslaget feiler"| fail["Saken «Sertifikatkontrollen feilet»<br/>lukkes når kontrollen går igjen"]
 ```
 
+## Samspill
+
+```mermaid
+flowchart LR
+  cron["Hver time, Run workflow,<br/>eller etter publisering (--smoke)"] --> check["crosscheck.mjs"]
+  check -->|"HTTPS, uten nøkkel"| raw["Kontraktene på main<br/>i wx, flights og status"]
+  check -->|"uten innlogging"| sites["Forsidene, /api/, helsesjekkene,<br/>status.json og lenkene"]
+  raw --> result["Tre forsøk per sjekk"]
+  sites --> result
+  result -->|"feiler"| issue["Saken «Samspillet mellom sidene feiler»<br/>lukkes når kontrollen går igjen"]
+```
+
+Hva som sjekkes og hvem som eier kontraktene: [ecosystem.md](ecosystem.md#kontrakter-og-samspill).
+
 ## Utløpsdatoer
 
 ```mermaid

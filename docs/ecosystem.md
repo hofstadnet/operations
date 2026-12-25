@@ -46,6 +46,40 @@ flowchart LR
 - **Status:** flights og wx sender driftsstatus til status (kontrakten `hofstadnet-status/1`). En tjeneste som ikke
   har sendt på 15 minutter, vises som stille. Upptime sjekker sidene utenfra og er reserve.
 
+## Kontrakter og samspill
+
+Det én Worker sender til en annen, har en kontrakt som eies av ett repo. De andre har en kopi, og testene i hvert repo
+sjekker koden mot sin kopi. Slik stopper en test et kall til en metode som ikke finnes, eller en rapport statussiden ikke
+tar imot, før det kommer i drift.
+
+| Kontrakt | Eies av | Kopier | Testene |
+|---|---|---|---|
+| Rapportene til statussiden (`hofstadnet-status/1`) | wx, `schema/status/v1.json` | flights `contracts/status/`, status `worker/contracts/status/` | Sammendraget i wx og flights følger skjemaet. Eksemplene i skjemaet tas imot av statussiden uten at noe går tapt |
+| RPC `WxApi` | wx, `schema/rpc/WxApi.json` | flights `contracts/rpc/` | Klassen har nøyaktig metodene. Flights kaller bare metoder som står der |
+| RPC `FlightsAccess` | flights, `contracts/rpc/FlightsAccess.json` | wx `schema/rpc/` | Som over |
+| RPC `StatusIngest` | status, `worker/contracts/rpc/StatusIngest.json` | flights, wx | Som over |
+| RPC `FcApi` | wx, `schema/rpc/FcApi.json` | (bare i wx) | Som over |
+
+Endres en kontrakt, endres den hos eieren først, og kopiene i de andre repoene i egne pull requests. «Samspill» i dette
+repoet (`crosscheck.json`) sjekker hver time at kopiene er like eieren (`$comment` teller ikke), og utenfra, uten
+innlogging og uten nøkler:
+
+- forsidene til hofstad.net, flights, wx og status svarer 200 med HTML,
+- `/api/` er lukket (401, 403 eller videresending til innloggingen),
+- helsesjekkene i flights og wx svarer (også 503, som vises på statussiden),
+- statussiden har en fersk rapport fra flights og wx (ikke «stille»),
+- lenkene mellom sidene på forsidene virker.
+
+Hver sjekk prøves tre ganger før den regnes som feil. Den samme sjekken (`--smoke`) kjøres etter hver publisering i
+flights, wx og status.
+
+### Når samspillet feiler
+
+Saken «Samspillet mellom sidene feiler» viser hvilke sjekker som feilet. Kopi ulik eieren: oppdater kopien i repoet som
+står i saken. Forside eller lenke: se statussiden og loggen for Workeren. `/api/` ikke lukket: gå tilbake til forrige
+versjon med en gang og finn årsaken. Ingen fersk rapport: se jobben `report` i Avansert hos tjenesten. Saken lukkes av
+seg selv når kontrollen går igjen.
+
 ## Hvem eier hva
 
 | Det delte | Eies av | Hvor |

@@ -1,0 +1,34 @@
+{
+  "$comment": "Samspillet mellom sidene (scripts/crosscheck.mjs, .github/workflows/crosscheck.yml). contracts: kontraktene mellom repoene, der hver kopi skal være lik den hos eieren ($comment teller ikke). smoke: sjekken utenfra uten innlogging. Bare åpne adresser og offentlige filer.",
+  "branch": "main",
+  "contracts": [
+    {
+      "name": "Rapportene til statussiden (hofstadnet-status/1)",
+      "owner": "hofstadnet/wx:schema/status/v1.json",
+      "copies": ["hofstadnet/flights:contracts/status/v1.json", "hofstadnet/status:worker/contracts/status/v1.json"]
+    },
+    {
+      "name": "RPC WxApi",
+      "owner": "hofstadnet/wx:schema/rpc/WxApi.json",
+      "copies": ["hofstadnet/flights:contracts/rpc/WxApi.json"]
+    },
+    {
+      "name": "RPC FlightsAccess",
+      "owner": "hofstadnet/flights:contracts/rpc/FlightsAccess.json",
+      "copies": ["hofstadnet/wx:schema/rpc/FlightsAccess.json"]
+    },
+    {
+      "name": "RPC StatusIngest",
+      "owner": "hofstadnet/status:worker/contracts/rpc/StatusIngest.json",
+      "copies": ["hofstadnet/flights:contracts/rpc/StatusIngest.json", "hofstadnet/wx:schema/rpc/StatusIngest.json"]
+    }
+  ],
+  "smoke": {
+    "pages": ["https://hofstad.net/", "https://flights.hofstad.net/", "https://wx.hofstad.net/", "https://status.hofstad.net/"],
+    "closed": ["https://flights.hofstad.net/api/me", "https://wx.hofstad.net/api/me", "https://status.hofstad.net/api/v1/services"],
+    "health": ["https://flights.hofstad.net/api/v1/health", "https://wx.hofstad.net/health"],
+    "status": { "url": "https://status.hofstad.net/status.json", "services": ["flights", "wx"], "maxAgeMinutes": 20 },
+    "linkHosts": ["hofstad.net", "flights.hofstad.net", "wx.hofstad.net", "status.hofstad.net", "hofstadnet.github.io"],
+    "loginHost": ".cloudflareaccess.com"
+  }
+}

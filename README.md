@@ -19,6 +19,7 @@ navn.
 | `github.json`, `scripts/apply-settings.mjs`, `scripts/github-state.mjs` | GitHub-innstillingene for organisasjonen og hvert repo som kode. Se [Innstillinger som kode](#innstillinger-som-kode) |
 | `scripts/audit.mjs`, `.github/workflows/audit.yml` | «Revisjon»: hver mandag sjekker den organisasjonen og hvert repo mot `github.json`, og holder én sak «Avvik i grunnoppsettet» oppdatert til alt er i orden. Leser med GitHub-appen «HofstadNET Audit» (bare lesetilgang). Jobben `validate` kontrollerer fila og kjører testene på alle pull requests |
 | `certificates.json`, `scripts/certificate-check.mjs`, `.github/workflows/certificate-check.yml` | «Sertifikatsjekk»: hver dag leser den sertifikatene for hofstad.net i Certificate Transparency-loggene (Cert Spotter) og oppretter én sak for hvert sertifikat fra en utsteder eller for et navn som ikke står i `certificates.json`. Vanlige fornyelser gir ingen sak |
+| `crosscheck.json`, `scripts/crosscheck.mjs`, `.github/workflows/crosscheck.yml` | «Samspill»: hver time, og etter hver publisering i flights, wx og status, sjekker den utenfra og uten innlogging at kopiene av kontraktene mellom repoene er like dem hos eieren, at forsidene svarer, at `/api/` er lukket, at statussiden har ferske rapporter og at lenkene mellom sidene virker. Holder én sak åpen så lenge noe feiler. Se [docs/ecosystem.md](docs/ecosystem.md#kontrakter-og-samspill) |
 | `expiry.json`, `.github/workflows/expiry.yml` | «Utløper snart»: hver mandag oppretter den en sak når noe i `expiry.json` utløper innen 45 dager (90 for domenet), og lukker den når datoen er flyttet. Følg dette repoet (Issues) for å få e-posten |
 | `.github/workflows/security.yml` | `dependency-review` og zizmor på arbeidsflytene (`workflow-security`) |
 | `.github/workflows/code-scanning.yml` | CodeQL for skriptene og arbeidsflytene |
@@ -141,6 +142,8 @@ Regelsettet «Main protection» på `main` krever pull request, stopper force-pu
 node --test scripts/*.test.mjs                 # testene for sammenligningen, uten nettverk
 node scripts/apply-settings.mjs --validate     # kontrollerer github.json
 node scripts/certificate-check.mjs --validate  # kontrollerer certificates.json
+node scripts/crosscheck.mjs --validate         # kontrollerer crosscheck.json
+node scripts/crosscheck.mjs                    # samspillet mellom sidene, med nettverk (bare lesing)
 ```
 
 ## Sikkerhet

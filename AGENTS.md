@@ -18,6 +18,8 @@ Repoet har ikke noe bygg og ingen pakker.
 | `node scripts/apply-settings.mjs --validate` | Etter endringer i `github.json` |
 | `node scripts/certificate-check.mjs --validate` | Etter endringer i `certificates.json` |
 | `node scripts/apply-settings.mjs` | Planen mot GitHub (bare lesing) |
+| `node scripts/crosscheck.mjs --validate` | Etter endringer i `crosscheck.json` |
+| `node scripts/crosscheck.mjs` | Samspillet mellom sidene utenfra (bare lesing, med nettverk) |
 
 `node scripts/apply-settings.mjs --apply` endrer innstillingene i organisasjonen. Det kjøres bare av en eier, aldri av
 en agent uten at eieren har bedt om det.

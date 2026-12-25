@@ -131,6 +131,11 @@ aldri verdien igjen, så trengs en verdi på nytt, for eksempel i et nytt miljø
 | R2-tokenene (`hofstadnet-tofu-state`, `hofstadnet-tofu-state-read`) | Det samme under R2 → Manage API tokens. Begge verdiene (`R2_ACCESS_KEY_ID` og `R2_SECRET_ACCESS_KEY`) settes på nytt. |
 | Privatnøklene til HofstadNET Audit og HofstadNET Status | Generate a private key på siden til appen, sett den nye `.pem`-filen med `gh secret set … --env … < fil.pem`, slett filen og den gamle nøkkelen. |
 | `ALERT_EMAIL` | Skrives inn på nytt. |
+| Nøklene for kopien utenfor Cloudflare (`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `OFFSITE_ACCESS_KEY_ID`, `OFFSITE_SECRET_ACCESS_KEY` i miljøet `offsite`) | Lages på nytt som i [offsite.md](offsite.md#sette-opp-én-gang-eieren), punkt 3 og 4 (uten å lage bøtta på nytt). |
+
+Den private nøkkelen til kopien utenfor Cloudflare (`hn1priv:…`) lagres også i passordbehandleren. Den kan ikke lages
+på nytt: uten den kan kopien ikke leses. Kopien er det som trengs for å bygge opp dataene i Flylogg og Været igjen hvis
+Cloudflare-kontoen er borte ([offsite.md](offsite.md#hente-kopien-tilbake)).
 
 Fordi tokenene bare finnes i GitHub og Cloudflare, er det færre steder de kan lekke fra. Ulempen er at de må rulles
 når de skal flyttes.

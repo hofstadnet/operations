@@ -93,6 +93,20 @@
       "renew": "GitHub → Settings → Developer settings → GitHub Apps → appen → Private keys: lag ny, legg den i miljøet, slett den gamle",
       "expires": null,
       "note": "Nøklene til GitHub-apper utløper ikke. Bytt dem hvis de kan ha lekket."
+    },
+    {
+      "name": "Cloudflare R2-token «hofstadnet-offsite-read» (bare lesing av flights-backup og wx-backup)",
+      "used_by": "operations → miljøet offsite → R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY (offsite.yml)",
+      "renew": "operations docs/offsite.md «Sette opp», punkt 3: rull tokenet under R2 → Manage API tokens og sett begge verdiene på nytt",
+      "expires": null,
+      "note": "Ikke laget ennå. Sett datoen når tokenet er laget (anbefalt levetid ett år)."
+    },
+    {
+      "name": "Nøkkelen hos leverandøren for kopien utenfor Cloudflare («hofstadnet-offsite-write»)",
+      "used_by": "operations → miljøet offsite → OFFSITE_ACCESS_KEY_ID / OFFSITE_SECRET_ACCESS_KEY (offsite.yml)",
+      "renew": "operations docs/offsite.md: lag en ny nøkkel med listFiles og writeFiles for bøtta, sett hemmelighetene og slett den gamle",
+      "expires": null,
+      "note": "Nøkler i Backblaze B2 utløper ikke med mindre det settes. Bytt den hvis den kan ha lekket. Den kan verken lese eller slette kopien."
     }
   ]
 }

@@ -404,7 +404,7 @@
     "operations": {
       "visibility": "public",
       "settings": {
-        "description": "Drift av hofstadnet: GitHub-innstillinger som kode, kontroll av oppsettet, sertifikater og utløpsdatoer"
+        "description": "Drift av hofstadnet: GitHub-innstillinger som kode, kontroll av oppsettet, sertifikater, utløpsdatoer og kopien utenfor Cloudflare"
       },
       "rulesets": {
         "Main protection": {
@@ -414,9 +414,13 @@
           }
         }
       },
-      "variables": { "AUDIT_APP_CLIENT_ID": "5899742" },
+      "variables": { "AUDIT_APP_CLIENT_ID": "5899742", "OFFSITE_ENABLED": "false" },
       "environments": {
-        "audit": { "secrets": ["AUDIT_APP_PRIVATE_KEY"] }
+        "audit": { "secrets": ["AUDIT_APP_PRIVATE_KEY"] },
+        "offsite": {
+          "_about": "Kopien utenfor Cloudflare (offsite.yml, docs/offsite.md). Bare main. R2-tokenet som bare kan lese flights-backup og wx-backup, og nøkkelen hos leverandøren som bare kan liste og skrive.",
+          "secrets": ["R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "OFFSITE_ACCESS_KEY_ID", "OFFSITE_SECRET_ACCESS_KEY"]
+        }
       },
       "manual": [
         "Appen hofstadnet-audit (HofstadNET Audit) må være installert på alle repoene (All repositories), så nye repoer også kontrolleres."

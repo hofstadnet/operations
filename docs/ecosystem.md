@@ -14,7 +14,10 @@ i hvert repo. Gjenoppbyggingen står i [rebuild.md](rebuild.md).
 | status.hofstad.net (Status) | status, mappa `worker/` | Den felles statussiden, med «Avansert» for eieren | Worker `hofstadnet-status` | D1 `hofstadnet-status` |
 | hofstadnet.github.io/status/ | status | Reservesiden (Upptime), som virker uten Cloudflare | GitHub Pages | Historikken i repoet |
 
-Repoene uten egen side: operations (innstillingene i GitHub, revisjon, sertifikater, utløp), guidelines (felles
+Sikkerhetskopiene i `flights-backup` og `wx-backup` kopieres hver natt kryptert til en bøtte utenfor Cloudflare av
+operations ([offsite.md](offsite.md)).
+
+Repoene uten egen side: operations (innstillingene i GitHub, revisjon, sertifikater, utløp, kopien utenfor Cloudflare), guidelines (felles
 retningslinjer), repo-template (malen for nye repoer) og `.github` (felles filer for organisasjonen).
 
 ## Slik henger det sammen

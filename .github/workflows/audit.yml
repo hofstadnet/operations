@@ -41,6 +41,8 @@ jobs:
       - run: for f in scripts/*.mjs; do node --check "$f"; done
       - name: Kontroller github.json
         run: node scripts/apply-settings.mjs --validate
+      - name: Kontroller offsite.json
+        run: node scripts/offsite.mjs --validate
       - name: Tester
         run: node --test scripts/*.test.mjs
 

@@ -1,0 +1,27 @@
+{
+  "$comment": "Kopien av sikkerhetskopiene utenfor Cloudflare (scripts/offsite.mjs, docs/offsite.md, beslutning 0003). Bare adresser, bøttenavn og den offentlige nøkkelen, aldri hemmeligheter. target og public_key er null til eieren har laget bøtta og nøkkelparet; da hopper jobben over (variabelen OFFSITE_ENABLED).",
+  "target": { "endpoint": null, "region": null, "bucket": null },
+  "public_key": null,
+  "keep_days": 40,
+  "max_minutes": 300,
+  "sources": [
+    {
+      "name": "flights",
+      "endpoint": "https://b055719a9337c9d844c7b41ee78fcad9.r2.cloudflarestorage.com",
+      "bucket": "flights-backup",
+      "sets": [
+        { "kind": "once", "prefix": "db/" },
+        { "kind": "complete", "prefix": "ext/", "complete": "manifest.json" },
+        { "kind": "snapshot", "target": "files", "prefixes": ["t/", "img/", "x/", "raw/"], "exclude_marked": "gone/", "every_days": 28 }
+      ]
+    },
+    {
+      "name": "wx",
+      "endpoint": "https://b055719a9337c9d844c7b41ee78fcad9.r2.cloudflarestorage.com",
+      "bucket": "wx-backup",
+      "sets": [
+        { "kind": "complete", "prefix": "backup/", "complete": "manifest.json" }
+      ]
+    }
+  ]
+}

@@ -272,11 +272,18 @@
           }
         }
       },
-      "variables": { "TOFU_ENABLED": "true" },
+      "variables": {
+        "TOFU_ENABLED": "true",
+        "CLOUDFLARE_ACCOUNT_ID": "b055719a9337c9d844c7b41ee78fcad9",
+        "WX_HOSTNAME": "wx.hofstad.net",
+        "ACCESS_TEAM_DOMAIN": "yellow-sun-72e5.cloudflareaccess.com",
+        "GOOGLE_IDP_ID": "dc257526-b941-4e5f-9800-ab7a435dc023",
+        "TOFU_STATE_BUCKET": "hofstadnet-tofu"
+      },
       "secrets": [],
       "environments": {
         "tofu-plan": {
-          "_about": "OpenTofu plan og drift. Bare main, uten godkjenning. Lesetokenet til Cloudflare og R2-tokenet som bare kan lese state.",
+          "_about": "OpenTofu plan og drift. Bare main, uten godkjenning. Lesetokenet til Cloudflare og R2-tokenet som bare kan lese state. Oppsettet for nettstedet (konto, adresse, Access-team, Google-innloggingen og bøtta for state) står som repovariabler, ikke i repoet.",
           "secrets": ["CLOUDFLARE_API_TOKEN_READ", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
         },
         "cloudflare": {

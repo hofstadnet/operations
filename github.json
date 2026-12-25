@@ -255,6 +255,42 @@
         }
       }
     },
+    "wx": {
+      "visibility": "public",
+      "settings": {
+        "description": "Værtjenesten på wx.hofstad.net: henter, lagrer og viser værmålinger. Kildene ligger i databasen, ikke i koden"
+      },
+      "rulesets": {
+        "Main protection": {
+          "extends": "main",
+          "rules": {
+            "pull_request": { "dismiss_stale_reviews_on_push": false },
+            "required_status_checks": {
+              "strict_required_status_checks_policy": true,
+              "required_status_checks": ["build", "dependency-review", "workflow-security"]
+            }
+          }
+        }
+      },
+      "variables": { "TOFU_ENABLED": "true" },
+      "secrets": [],
+      "environments": {
+        "tofu-plan": {
+          "_about": "OpenTofu plan og drift. Bare main, uten godkjenning. Lesetokenet til Cloudflare og R2-tokenet som bare kan lese state.",
+          "secrets": ["CLOUDFLARE_API_TOKEN_READ", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
+        },
+        "cloudflare": {
+          "_about": "OpenTofu apply. Bare main, etter godkjenning. Skrivetokenet til Cloudflare og R2-tokenet som kan skrive state.",
+          "reviewers": [{ "team": "maintainers" }],
+          "prevent_self_review": false,
+          "secrets": ["CLOUDFLARE_API_TOKEN", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
+        },
+        "production": {
+          "_about": "Publisering av Workeren med wrangler (jobben deploy i ci.yml). Bare main, uten godkjenning. Deploytokenet, lesetokenet som finner databasen og Access-appen, og verdiene Workeren trenger.",
+          "secrets": ["CLOUDFLARE_API_TOKEN_READ", "CLOUDFLARE_DEPLOY_TOKEN", "OWNER_EMAIL", "USER_AGENT"]
+        }
+      }
+    },
     "status": {
       "visibility": "public",
       "settings": {

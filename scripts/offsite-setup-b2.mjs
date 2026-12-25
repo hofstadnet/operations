@@ -3,10 +3,14 @@
 //   $env:B2_KEY_ID = "…"; $env:B2_KEY = "…"        # hovednøkkelen (Master Application Key), bare i dette vinduet
 //   node scripts/offsite-setup-b2.mjs hofstadnet-offsite
 //
-// Lager bøtta (privat, kryptert hos B2, lås på 30 dager i samsvarsmodus, sletting etter keep_days), en nøkkel for
-// jobben som bare kan liste og skrive i bøtta, og et nøkkelpar for krypteringen. Legger nøkkelen for jobben inn som
-// hemmeligheter i miljøet offsite med gh, og skriver ut det som skal i offsite.json (ingenting hemmelig) og den
-// private nøkkelen, som bare skal i passordbehandleren. Hovednøkkelen brukes bare her og lagres ikke.
+// Lager miljøet offsite i GitHub hvis det mangler (bare main), bøtta (privat, kryptert hos B2, lås på 30 dager i
+// samsvarsmodus, sletting etter keep_days), en nøkkel for jobben som bare kan liste og skrive i bøtta, og et nøkkelpar
+// for krypteringen. Legger nøkkelen for jobben inn som hemmeligheter i miljøet med gh, og skriver ut det som skal i
+// offsite.json (ingenting hemmelig) og den private nøkkelen, som bare skal i passordbehandleren. Hovednøkkelen brukes
+// bare her og lagres ikke.
+//
+// Kan kjøres på nytt: en bøtte som finnes, brukes, og en gammel nøkkel for jobben med samme navn slettes, så det bare
+// finnes én. gh og innloggingen sjekkes før noe lages hos leverandøren.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { generateKeys } from "./offsite-crypto.mjs";
@@ -21,6 +25,21 @@ async function b2(url, token, body) {
   return json;
 }
 
+const gh = (args, input) => execFileSync("gh", args, { input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"], encoding: "utf8" });
+
+/** Lager miljøet med samme regel som de andre (bare main) hvis det mangler. Feiler før noe lages hos leverandøren. */
+function ensureEnvironment() {
+  try {
+    gh(["api", `repos/${REPO}/environments/${ENV}`, "--silent"]);
+    return false;
+  } catch (e) {
+    if (!/HTTP 404/.test(String(e.stderr))) throw new Error(`Får ikke lest miljøene i ${REPO} med gh. Kjør gh auth login som eier og prøv igjen.`);
+  }
+  gh(["api", "-X", "PUT", `repos/${REPO}/environments/${ENV}`, "--input", "-"], JSON.stringify({ deployment_branch_policy: { protected_branches: false, custom_branch_policies: true } }));
+  gh(["api", "-X", "POST", `repos/${REPO}/environments/${ENV}/deployment-branch-policies`, "-f", "name=main", "-f", "type=branch", "--silent"]);
+  return true;
+}
+
 async function main([name]) {
   const { B2_KEY_ID: id, B2_KEY: key } = process.env;
   if (!name || !/^[a-z0-9-]{6,50}$/.test(name) || !id || !key) {
@@ -28,6 +47,7 @@ async function main([name]) {
     return 1;
   }
   const config = JSON.parse(readFileSync(new URL("../offsite.json", import.meta.url), "utf8"));
+  if (ensureEnvironment()) console.log(`Miljøet ${ENV} er laget i ${REPO} (bare main).`);
   const auth = await b2("https://api.backblazeb2.com/b2api/v2/b2_authorize_account", "Basic " + Buffer.from(`${id}:${key}`).toString("base64"));
   const api = (call, body) => b2(`${auth.apiUrl}/b2api/v2/${call}`, auth.authorizationToken, body);
   const region = new URL(auth.s3ApiUrl).hostname.split(".")[1];
@@ -47,12 +67,23 @@ async function main([name]) {
   });
   console.log(`Bøtta ${name} er klar: privat, lås ${LOCK_DAYS} dager, slettes etter ${config.keep_days} dager.`);
 
-  // Nøkkelen for jobben: liste og skrive i denne bøtta, ikke lese og ikke slette
-  const jobKey = await api("b2_create_key", { accountId: auth.accountId, keyName: `${name}-write`, bucketId: bucket.bucketId, capabilities: ["listBuckets", "listFiles", "writeFiles"] });
-  for (const [secret, value] of [["OFFSITE_ACCESS_KEY_ID", jobKey.applicationKeyId], ["OFFSITE_SECRET_ACCESS_KEY", jobKey.applicationKey]]) {
-    execFileSync("gh", ["secret", "set", secret, "--repo", REPO, "--env", ENV], { input: value, stdio: ["pipe", "inherit", "inherit"] });
+  // Nøkkelen for jobben: liste og skrive i denne bøtta, ikke lese og ikke slette. En gammel med samme navn slettes.
+  const keyName = `${name}-write`;
+  for (let start; ;) {
+    const page = await api("b2_list_keys", { accountId: auth.accountId, maxKeyCount: 1000, ...(start ? { startApplicationKeyId: start } : {}) });
+    for (const k of page.keys) {
+      if (k.keyName !== keyName) continue;
+      await api("b2_delete_key", { applicationKeyId: k.applicationKeyId });
+      console.log(`Den gamle nøkkelen ${keyName} er slettet.`);
+    }
+    if (!page.nextApplicationKeyId) break;
+    start = page.nextApplicationKeyId;
   }
-  console.log(`Nøkkelen ${name}-write er lagt inn i miljøet ${ENV} i ${REPO}.`);
+  const jobKey = await api("b2_create_key", { accountId: auth.accountId, keyName, bucketId: bucket.bucketId, capabilities: ["listBuckets", "listFiles", "writeFiles"] });
+  for (const [secret, value] of [["OFFSITE_ACCESS_KEY_ID", jobKey.applicationKeyId], ["OFFSITE_SECRET_ACCESS_KEY", jobKey.applicationKey]]) {
+    gh(["secret", "set", secret, "--repo", REPO, "--env", ENV], value);
+  }
+  console.log(`Nøkkelen ${keyName} er lagt inn i miljøet ${ENV} i ${REPO}.`);
 
   const keys = generateKeys();
   console.log("\nDette skal i offsite.json (ingenting hemmelig, send det gjerne i tråden):");

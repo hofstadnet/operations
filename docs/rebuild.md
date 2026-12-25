@@ -12,6 +12,7 @@ grunnen.
 | Sikkerhetshoder, CSP og videresendinger på siden | `public/_headers` og `public/_redirects` i hofstadnet-web | Workers Builds |
 | Statussiden status.hofstad.net | `.upptimerc.yml` i status | Upptime og GitHub Pages i status |
 | Flyloggen flights.hofstad.net: Workeren, D1, R2, Access og innloggingen med Google | `infra/` og `wrangler.jsonc` i flights | «Infrastruktur» og «Deploy» i flights. Rekkefølgen står i `infra/README.md` der |
+| Værtjenesten wx.hofstad.net: Workeren, D1, R2 og Access (samme Google-innlogging som flights) | `infra/` og `wrangler.jsonc` i wx | «Infrastructure» og «Build» i wx. Rekkefølgen står i `infra/README.md` der |
 | Utløpsdatoer for tokens, `security.txt` og domenet | `expiry.json` | «Utløper snart» varsler |
 | Kontroll av alt over | `github.json`, `certificates.json`, `infra/` | «Revisjon», «Sertifikatsjekk», avvikssjekken i `infra.yml` |
 
@@ -108,6 +109,7 @@ miljøene, men er to forskjellige tokens: `tofu-plan` kan bare lese state.
 | status | miljøet `status` (variabel) | `STATUS_APP_ID` | HofstadNET Status, App ID |
 | status | miljøet `status` | `STATUS_APP_PRIVATE_KEY` | HofstadNET Status, privat nøkkel (`.pem`), bare `main` |
 | flights | miljøene `tofu-plan`, `cloudflare` og `production`, og `TOFU_ENABLED` i repoet | Se `github.json` | Tabellen i `infra/README.md` i flights |
+| wx | miljøene `tofu-plan`, `cloudflare` og `production`, og `TOFU_ENABLED` i repoet | Se `github.json` | Tabellen i `infra/README.md` i wx. `scripts/setup.ps1` der spør om verdiene |
 | operations | repoet (variabel) | `AUDIT_APP_CLIENT_ID` | HofstadNET Audit, App ID eller Client ID |
 | operations | miljøet `audit` | `AUDIT_APP_PRIVATE_KEY` | HofstadNET Audit, privat nøkkel (`.pem`) |
 
@@ -115,7 +117,7 @@ Byggetokenet `hofstadnet-web-builds` ligger i Cloudflare, ikke i GitHub.
 
 ### Hva som lagres utenfor GitHub
 
-Bare `TOFU_STATE_PASSPHRASE` lagres i passordbehandleren (én for hofstadnet-web og én for flights), fordi den ikke kan
+Bare `TOFU_STATE_PASSPHRASE` lagres i passordbehandleren (én for hver av hofstadnet-web, flights og wx), fordi den ikke kan
 lages på nytt: uten den kan state ikke
 dekrypteres, og alle ressursene må importeres på nytt. Tokens og app-nøkler lagres ikke noe annet sted. GitHub viser
 aldri verdien igjen, så trengs en verdi på nytt, for eksempel i et nytt miljø, lages en ny:

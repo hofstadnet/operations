@@ -255,6 +255,49 @@
         }
       }
     },
+    "wx": {
+      "visibility": "public",
+      "settings": {
+        "description": "Værtjenesten på wx.hofstad.net: henter, lagrer og viser værmålinger. Kildene ligger i databasen, ikke i koden"
+      },
+      "rulesets": {
+        "Main protection": {
+          "extends": "main",
+          "rules": {
+            "pull_request": { "dismiss_stale_reviews_on_push": false },
+            "required_status_checks": {
+              "strict_required_status_checks_policy": true,
+              "required_status_checks": ["build", "dependency-review", "workflow-security"]
+            }
+          }
+        }
+      },
+      "variables": {
+        "TOFU_ENABLED": "true",
+        "CLOUDFLARE_ACCOUNT_ID": "b055719a9337c9d844c7b41ee78fcad9",
+        "WX_HOSTNAME": "wx.hofstad.net",
+        "ACCESS_TEAM_DOMAIN": "yellow-sun-72e5.cloudflareaccess.com",
+        "GOOGLE_IDP_ID": "dc257526-b941-4e5f-9800-ab7a435dc023",
+        "TOFU_STATE_BUCKET": "hofstadnet-tofu"
+      },
+      "secrets": [],
+      "environments": {
+        "tofu-plan": {
+          "_about": "OpenTofu plan og drift. Bare main, uten godkjenning. Lesetokenet til Cloudflare og R2-tokenet som bare kan lese state. Oppsettet for nettstedet (konto, adresse, Access-team, Google-innloggingen og bøtta for state) står som repovariabler, ikke i repoet.",
+          "secrets": ["CLOUDFLARE_API_TOKEN_READ", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
+        },
+        "cloudflare": {
+          "_about": "OpenTofu apply. Bare main, etter godkjenning. Skrivetokenet til Cloudflare og R2-tokenet som kan skrive state.",
+          "reviewers": [{ "team": "maintainers" }],
+          "prevent_self_review": false,
+          "secrets": ["CLOUDFLARE_API_TOKEN", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
+        },
+        "production": {
+          "_about": "Publisering av Workeren med wrangler (jobben deploy i ci.yml). Bare main, uten godkjenning. Deploytokenet, lesetokenet som finner databasen og Access-appen, og verdiene Workeren trenger.",
+          "secrets": ["CLOUDFLARE_API_TOKEN_READ", "CLOUDFLARE_DEPLOY_TOKEN", "OWNER_EMAIL", "USER_AGENT"]
+        }
+      }
+    },
     "status": {
       "visibility": "public",
       "settings": {

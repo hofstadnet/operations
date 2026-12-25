@@ -51,6 +51,48 @@
       "renew": "Styres av Workers Builds. hofstadnet-web docs/security.md «Tilganger og nøkler»",
       "expires": null,
       "note": "Utløper ikke: brukertoken uten utløpsdato, fordi publiseringen ellers ville stoppet."
+    },
+    {
+      "name": "Cloudflare-tokens i wx: «wx-tofu», «wx-tofu-read», «wx-tofu-state», «wx-tofu-state-read»",
+      "used_by": "wx → miljøene tofu-plan, cloudflare og production (OpenTofu plan og apply, og lesetokenet som finner databasen ved publisering)",
+      "renew": "powershell -ExecutionPolicy Bypass -File scripts\\setup.ps1 -ReplaceTokens \"wx-tofu,wx-tofu-read,wx-tofu-state,wx-tofu-state-read\" i wx (lager nye, sjekker dem og sletter de gamle). Sett ny dato her etterpå",
+      "expires": "2027-12-25",
+      "note": "Laget 25.12.2026 av setup.ps1 med levetiden i infra/tokens.json."
+    },
+    {
+      "name": "Cloudflare-tokens i wx: «wx-deploy»",
+      "used_by": "wx → miljøet production → CLOUDFLARE_DEPLOY_TOKEN (publisering av Workerne)",
+      "renew": "powershell -ExecutionPolicy Bypass -File scripts\\setup.ps1 -ReplaceTokens \"wx-deploy\" i wx (lager nye, sjekker dem og sletter de gamle). Sett ny dato her etterpå",
+      "expires": "2027-06-23",
+      "note": "Laget 25.12.2026 av setup.ps1 med levetiden i infra/tokens.json (180 dager)."
+    },
+    {
+      "name": "Cloudflare-tokens i status: «status-tofu», «status-tofu-read», «status-tofu-state», «status-tofu-state-read»",
+      "used_by": "status → miljøene tofu-plan, cloudflare og production (OpenTofu for worker/infra, og lesetokenet som finner databasen ved publisering)",
+      "renew": "powershell -ExecutionPolicy Bypass -File worker\\scripts\\setup.ps1 -ReplaceTokens \"status-tofu,status-tofu-read,status-tofu-state,status-tofu-state-read\" i status (lager nye, sjekker dem og sletter de gamle). Sett ny dato her etterpå",
+      "expires": "2027-12-25",
+      "note": "Laget 25.12.2026 av setup.ps1 med levetiden i infra/tokens.json."
+    },
+    {
+      "name": "Cloudflare-tokens i status: «status-deploy»",
+      "used_by": "status → miljøet production → CLOUDFLARE_DEPLOY_TOKEN (publisering av Workeren)",
+      "renew": "powershell -ExecutionPolicy Bypass -File worker\\scripts\\setup.ps1 -ReplaceTokens \"status-deploy\" i status (lager nye, sjekker dem og sletter de gamle). Sett ny dato her etterpå",
+      "expires": "2027-06-23",
+      "note": "Laget 25.12.2026 av setup.ps1 med levetiden i infra/tokens.json (180 dager)."
+    },
+    {
+      "name": "Google-klienten for innloggingen (OAuth-klient i Google Cloud)",
+      "used_by": "flights → miljøet cloudflare (infra/, Google-innloggingen i Access som flights, wx og status deler)",
+      "renew": "flights infra/README.md «Google-klienten»: lag en ny hemmelighet i Google Cloud Console, legg den i miljøet og kjør apply",
+      "expires": null,
+      "note": "Hemmeligheten utløper ikke av seg selv, men Google kan slette klienter som ikke er brukt på et halvt år. Sjekk ved årlig gjennomgang."
+    },
+    {
+      "name": "Nøklene til GitHub-appene hofstadnet-status og hofstadnet-audit",
+      "used_by": "status → miljøet status → STATUS_APP_PRIVATE_KEY (Upptime), operations → miljøet audit → AUDIT_APP_PRIVATE_KEY (revisjonen)",
+      "renew": "GitHub → Settings → Developer settings → GitHub Apps → appen → Private keys: lag ny, legg den i miljøet, slett den gamle",
+      "expires": null,
+      "note": "Nøklene til GitHub-apper utløper ikke. Bytt dem hvis de kan ha lekket."
     }
   ]
 }

@@ -303,38 +303,66 @@
         },
         "production": {
           "_about": "Publisering av Workeren med wrangler (jobben deploy i ci.yml). Bare main, uten godkjenning. Deploytokenet, lesetokenet som finner databasen og Access-appen, og verdiene Workeren trenger.",
-          "secrets": ["CLOUDFLARE_API_TOKEN_READ", "CLOUDFLARE_DEPLOY_TOKEN", "OWNER_EMAIL", "USER_AGENT"]
+          "secrets": ["ALLOWED_USERS", "CLOUDFLARE_API_TOKEN_READ", "CLOUDFLARE_DEPLOY_TOKEN", "OWNER_EMAIL", "USER_AGENT"]
         }
       }
     },
     "status": {
       "visibility": "public",
       "settings": {
-        "description": "Oppetid og statusside for hofstad.net (Upptime)"
+        "description": "Den felles statussiden status.hofstad.net (Cloudflare Worker), med Upptime som reserve på GitHub Pages"
       },
       "rulesets": {
         "Main protection": {
-          "_about": "Upptime skriver direkte til main med tokenet fra appen hofstadnet-status, som derfor er unntatt. Alle andre endringer går via pull request.",
+          "_about": "Upptime skriver direkte til main med tokenet fra appen hofstadnet-status, som derfor er unntatt. Alle andre endringer går via pull request. Workeren publiseres bare når siste endring i worker/ og .github/ kom fra en sammenslått pull request (jobben origin i worker.yml og worker-infra.yml), så det appen skriver, publiseres aldri.",
           "extends": "main",
-          "bypass_actors": [{ "role": "admin", "mode": "pull_request" }, { "app": "hofstadnet-status", "mode": "always" }]
+          "bypass_actors": [{ "role": "admin", "mode": "pull_request" }, { "app": "hofstadnet-status", "mode": "always" }],
+          "rules": {
+            "required_status_checks": {
+              "required_status_checks": ["build", "dependency-review", "workflow-security"]
+            }
+          }
         }
+      },
+      "variables": {
+        "TOFU_ENABLED": "true",
+        "CLOUDFLARE_ACCOUNT_ID": "b055719a9337c9d844c7b41ee78fcad9",
+        "STATUS_HOSTNAME": "status.hofstad.net",
+        "ACCESS_TEAM_DOMAIN": "yellow-sun-72e5.cloudflareaccess.com",
+        "GOOGLE_IDP_ID": "dc257526-b941-4e5f-9800-ab7a435dc023",
+        "TOFU_STATE_BUCKET": "hofstadnet-tofu"
       },
       "environments": {
         "github-pages": { "branches": ["gh-pages"] },
         "status": {
           "variables": { "STATUS_APP_ID": "5899832" },
           "secrets": ["STATUS_APP_PRIVATE_KEY"]
+        },
+        "tofu-plan": {
+          "_about": "OpenTofu plan og drift for worker/infra. Bare main, uten godkjenning. Lesetokenet til Cloudflare og R2-tokenet som bare kan lese state.",
+          "secrets": ["CLOUDFLARE_API_TOKEN_READ", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
+        },
+        "cloudflare": {
+          "_about": "OpenTofu apply for worker/infra. Bare main, etter godkjenning. Skrivetokenet til Cloudflare og R2-tokenet som kan skrive state.",
+          "reviewers": [{ "team": "maintainers" }],
+          "prevent_self_review": false,
+          "secrets": ["CLOUDFLARE_API_TOKEN", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
+        },
+        "production": {
+          "_about": "Publisering av Workeren (jobben deploy i worker.yml). Bare main, uten godkjenning, og bare etter jobben origin. Deploytokenet, lesetokenet som finner databasen og Access-appen, og e-postadressen til eieren.",
+          "secrets": ["CLOUDFLARE_API_TOKEN_READ", "CLOUDFLARE_DEPLOY_TOKEN", "OWNER_EMAIL"]
         }
       },
       "pages": {
+        "_about": "Upptime er reserve på hofstadnet.github.io/status/, uten eget domene. status.hofstad.net er Workeren.",
         "build_type": "legacy",
         "source": { "branch": "gh-pages", "path": "/" },
-        "cname": "status.hofstad.net",
         "https_enforced": true
       },
       "manual": [
-        "Appen hofstadnet-status (HofstadNET Status) må være installert bare på status, med Contents og Issues: write.",
-        "Egen 404-side for Pages (custom_404) kommer fra innholdet i gh-pages og settes ikke med API-et."
+        "Appen hofstadnet-status (HofstadNET Status) må være installert bare på status, med Contents og Issues: write, uten Workflows og Pull requests.",
+        "Egen 404-side for Pages (custom_404) kommer fra innholdet i gh-pages og settes ikke med API-et.",
+        "Repovariablene STATUS_LIVE og DEPLOY_PAUSED er brytere for bytte og pause (worker/README.md) og står ikke her."
       ]
     },
     "guidelines": {

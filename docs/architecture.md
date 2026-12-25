@@ -13,6 +13,7 @@ i [rebuild.md](rebuild.md).
 | Ukentlig kontroll | GitHub-appen «HofstadNET Audit» med bare lesetilgang | `GITHUB_TOKEN` kan ikke lese andre repoer, og et personlig token skal ikke ligge i et repo |
 | Sertifikater | Cert Spotter (Certificate Transparency) | Offentlig API, ingen nøkkel. Fanger sertifikater fra alle utstedere, også utenfor Cloudflare |
 | Utløpsdatoer | `expiry.json` og `jq` i arbeidsflyten | Ingen kode fra repoet kjøres med skrivetilgang til saker utover å lese fila |
+| Kopi utenfor Cloudflare | S3 med egen signatur og kryptering for en offentlig nøkkel, i `offsite.mjs` | Jobben kan kryptere, men ikke lese eller slette kopien. Se [0003](decisions/0003-kopi-utenfor-cloudflare.md) |
 | Avhengigheter | Node uten pakker | Ingenting å oppdatere eller angripe utenom Actions |
 | Synlighet | Offentlig repo | Se [0001](decisions/0001-public-operations-repo.md) |
 
@@ -75,6 +76,19 @@ flowchart LR
 
 Hva som sjekkes og hvem som eier kontraktene: [ecosystem.md](ecosystem.md#kontrakter-og-samspill).
 
+## Kopi utenfor Cloudflare
+
+```mermaid
+flowchart LR
+  cron["Hver natt, eller Run workflow<br/>bare når OFFSITE_ENABLED er true"] --> job["offsite.mjs<br/>miljøet offsite"]
+  r2["R2 flights-backup og wx-backup<br/>token som bare kan lese"] --> job
+  job --> enc["Krypteres per fil<br/>for eierens offentlige nøkkel"]
+  enc -->|"S3, nøkkel som bare kan liste og skrive"| ext["Bøtta hos leverandøren<br/>låst 30 dager, slettes etter 40"]
+  job -->|"feiler"| issue["Saken «Kopien utenfor Cloudflare feilet»<br/>lukkes når kopieringen går igjen"]
+```
+
+Hva som kopieres, oppsettet og gjenopprettingen: [offsite.md](offsite.md).
+
 ## Utløpsdatoer
 
 ```mermaid
@@ -108,3 +122,5 @@ flowchart LR
 - **Offentlig repo.** Se [0001](decisions/0001-public-operations-repo.md).
 - **Ingen `pull_request_target`.** Automatisk merge av Dependabot kjører på `pull_request`, så den ikke avhenger av
   en Actions-policy som tillater hendelsen. Se [0002](decisions/0002-no-pull-request-target.md).
+- **Kopien utenfor Cloudflare krypteres for en offentlig nøkkel.** Jobben som sender den, kan ikke lese den, og
+  nøkkelen hos leverandøren kan ikke slette den. Se [0003](decisions/0003-kopi-utenfor-cloudflare.md).

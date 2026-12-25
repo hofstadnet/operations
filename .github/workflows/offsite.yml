@@ -1,0 +1,64 @@
+name: Kopi utenfor Cloudflare
+
+# Kopierer sikkerhetskopiene i R2 (flights-backup, wx-backup) kryptert til en bøtte hos en annen leverandør, hver natt
+# (scripts/offsite.mjs, offsite.json, docs/offsite.md, beslutning 0003). Tokenet mot R2 kan bare lese de to bøttene, og
+# nøkkelen hos leverandøren kan bare liste og skrive: jobben kan verken lese, endre eller slette kopiene der. Filene
+# krypteres for eierens offentlige nøkkel før de sendes. Loggen har bare antall og størrelser.
+# Hoppes over til variabelen OFFSITE_ENABLED er satt til true. Feiler kopieringen, holdes én sak åpen til den går igjen.
+
+on:
+  schedule:
+    - cron: "17 2 * * *" # hver natt 02:17 UTC, etter flights-kopien kl. 00:17
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: offsite
+  cancel-in-progress: false
+
+jobs:
+  offsite:
+    if: vars.OFFSITE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    environment: offsite
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Kopier
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          OFFSITE_ACCESS_KEY_ID: ${{ secrets.OFFSITE_ACCESS_KEY_ID }}
+          OFFSITE_SECRET_ACCESS_KEY: ${{ secrets.OFFSITE_SECRET_ACCESS_KEY }}
+        run: node scripts/offsite.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
+  report:
+    needs: offsite
+    if: always() && vars.OFFSITE_ENABLED == 'true' && needs.offsite.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Sak når kopieringen feiler
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULT: ${{ needs.offsite.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Kopien utenfor Cloudflare feilet"
+          n=$(gh issue list --state open --search "in:title \"$title\"" --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ "$RESULT" = success ]; then
+            [ -n "$n" ] && gh issue close "$n" --comment "Kopieringen går igjen: $RUN_URL"
+            exit 0
+          fi
+          if [ -n "$n" ]; then gh issue comment "$n" --body "Feilet igjen: $RUN_URL"
+          else gh issue create --title "$title" --body "Kopieringen av sikkerhetskopiene til leverandøren utenfor Cloudflare feilet: $RUN_URL
+
+          Se docs/offsite.md for hva som kan være galt. Saken lukkes av seg selv når kopieringen går igjen."; fi

@@ -1,0 +1,90 @@
+# Kopi utenfor Cloudflare
+
+Sikkerhetskopiene til Flylogg og Været ligger i R2 på samme Cloudflare-konto som dataene (flights beslutning 0011, wx
+beslutning 0007). De tåler feil i koden og feilslettinger, men ikke at kontoen blir borte, låst eller overtatt. Derfor
+kopieres de hver natt, kryptert, til en bøtte hos en annen leverandør ([beslutning 0003](decisions/0003-kopi-utenfor-cloudflare.md)).
+
+## Hva som kopieres
+
+Oppsettet står i [`offsite.json`](../offsite.json). I målet heter hver fil `<side>/<nøkkel i kilden>.hn1`.
+
+| Kilde | Hva | Hvor ofte | I målet |
+|---|---|---|---|
+| `flights-backup` `db/` | Brukertabellene, én fil per dag | Hver natt, filene som er nye | `flights/db/` |
+| `flights-backup` `ext/` | Klubbdataene, én hel kopi per uke | Når kopien er hel (har `manifest.json`) | `flights/ext/<dag>/` |
+| `flights-backup` `t/`, `img/`, `x/`, `raw/` | Sporene, bildene, klubbsporene og rådataene | En hel kopi hver 28. dag, uten filer som er slettet på siden (merket i `gone/`) | `flights/files/<dag>/` |
+| `wx-backup` `backup/` | Alle tabellene i Været, én hel kopi per uke | Når kopien er hel | `wx/backup/<dag>/` |
+
+Rådataene i `wx-raw` og varselarkivet i Været er ikke med ennå. Det er en linje i `offsite.json` når de skal med.
+
+## Sikkerhet
+
+- **Kryptert før det sendes.** Hver fil krypteres for en offentlig nøkkel (X25519, HKDF-SHA256 og AES-256-GCM, formatet står
+  i `scripts/offsite-crypto.mjs`). Den private nøkkelen finnes bare i eierens passordbehandler. Verken leverandøren,
+  GitHub eller jobben kan lese kopien. Navnet på fila er med i krypteringen, så en fil kan ikke flyttes til et annet
+  navn uten at det oppdages.
+- **Jobben kan bare liste og skrive.** Tokenet mot R2 kan bare lese de to bøttene med kopier, ikke dataene. Nøkkelen hos
+  leverandøren kan liste og skrive i én bøtte, men ikke lese eller slette.
+- **Låst i 30 dager.** Bøtta låser hver fil i 30 dager i samsvarsmodus (compliance): ingen kan slette den før det, heller
+  ikke eieren eller noen som har tatt over kontoen hos leverandøren. Siden filene kopieres helt på nytt hver 28. dag, er
+  den nyeste hele kopien alltid låst.
+- **Slettes etter 40 dager** av regelen i bøtta. Det som slettes på Flylogg, er derfor borte fra kopien utenfor
+  Cloudflare etter høyst ti uker (30 dager med merket i `gone/` og 40 dager i kopien). Det står på personvernsiden.
+- **Loggen er offentlig**, så den har bare antall og størrelser, aldri filnavn.
+
+## Sette opp (én gang, eieren)
+
+Med Backblaze B2. En annen leverandør med S3 og objektlås virker på samme måte; da lages bøtta og nøkkelen for hånd med
+de samme reglene.
+
+1. Lag en konto på backblaze.com og velg regionen **EU Central** når kontoen lages (den kan ikke byttes etterpå).
+2. Under Application Keys: lag hovednøkkelen (Master Application Key). Den brukes bare i neste steg.
+3. I Cloudflare under R2 → Manage API tokens: lag `hofstadnet-offsite-read` med «Object Read only», bare for bøttene
+   `flights-backup` og `wx-backup`, og legg verdiene inn:
+
+   ```powershell
+   gh secret set R2_ACCESS_KEY_ID --repo hofstadnet/operations --env offsite
+   gh secret set R2_SECRET_ACCESS_KEY --repo hofstadnet/operations --env offsite
+   ```
+
+4. I `D:\git\hofstadnet\operations` (oppdatert fra `main`):
+
+   ```powershell
+   $env:B2_KEY_ID = Read-Host "keyID"
+   $env:B2_KEY = Read-Host "applicationKey"
+   node scripts/offsite-setup-b2.mjs hofstadnet-offsite
+   Remove-Item Env:B2_KEY_ID, Env:B2_KEY
+   ```
+
+   Skriptet lager bøtta, nøkkelen for jobben (legges i miljøet `offsite`) og nøkkelparet. Lagre den private nøkkelen i
+   passordbehandleren med en gang. Slett deretter hovednøkkelen i B2, eller la den ligge bare i passordbehandleren.
+5. Blokken skriptet skriver ut (adressen, regionen, bøtta og den offentlige nøkkelen), legges i `offsite.json`, og
+   `OFFSITE_ENABLED` settes til `"true"` i `github.json`, i én pull request. Kjør `node scripts/apply-settings.mjs --apply`
+   eller `gh variable set OFFSITE_ENABLED --repo hofstadnet/operations --body true`.
+6. Kjør «Kopi utenfor Cloudflare» med Run workflow. Første kjøring tar med alle filene (rundt 10 GB i desember 2026).
+
+## Hente kopien tilbake
+
+Lag en nøkkel som kan lese (Read Only, bare bøtta) hos leverandøren, og slett den etterpå:
+
+```powershell
+$env:OFFSITE_ACCESS_KEY_ID = Read-Host "keyID"
+$env:OFFSITE_SECRET_ACCESS_KEY = Read-Host "applicationKey"
+$env:OFFSITE_PRIVATE_KEY = Read-Host "hn1priv"
+node scripts/offsite.mjs --restore flights/db/ D:\gjenoppretting
+```
+
+Filene får de samme navnene som i R2-bøttene, under `<side>/`. Derfra går gjenopprettingen som i flights
+(`scripts/restore.mjs`, `docs/funksjoner.md`) og wx (`restore()` i `src/backup.js`). For en hel kopi av filene: velg
+den nyeste `flights/files/<dag>/` som har `manifest.json`.
+
+## Når jobben feiler
+
+Saken «Kopien utenfor Cloudflare feilet» åpnes og lukkes av seg selv når kopieringen går igjen.
+
+| Feil | Hva |
+|---|---|
+| `LIST mot flights-backup: HTTP 403` | R2-tokenet er utløpt eller mangler tilgang til bøtta |
+| `PUT mot <bøtta>: HTTP 401` eller `403` | Nøkkelen hos leverandøren er slettet eller mangler `writeFiles` |
+| `PUT … HTTP 400 InvalidRequest` | Bøtta krever noe nytt for låste filer. Sjekk dokumentasjonen til leverandøren |
+| Tiden gikk ut | Ikke en feil: resten tas neste natt, og en hel kopi av filene skrives først når alt er med |

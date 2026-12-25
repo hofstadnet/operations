@@ -1,0 +1,180 @@
+// Tester for kopien utenfor Cloudflare (offsite.mjs, offsite-crypto.mjs, s3.mjs), uten nettverk: node --test scripts/
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { decrypt, encrypt, generateKeys, isPublicKey } from "./offsite-crypto.mjs";
+import { ready, restore, run, SUFFIX, validateConfig } from "./offsite.mjs";
+import { bucket, parseList, sign } from "./s3.mjs";
+
+const real = JSON.parse(readFileSync(new URL("../offsite.json", import.meta.url), "utf8"));
+const DAY = 864e5;
+
+/** En bøtte i minnet med samme metoder som bucket() i s3.mjs. `writeOnly` gjør som nøkkelen jobben får i målet. */
+function fake(initial = {}, { writeOnly = false } = {}) {
+  const m = new Map(Object.entries(initial).map(([k, v]) => [k, Buffer.from(v)]));
+  return {
+    m, gets: 0,
+    async list(prefix) { return new Map([...m].filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k, v.length])); },
+    async get(k) { if (writeOnly) throw new Error("nøkkelen kan ikke lese"); this.gets++; return m.has(k) ? m.get(k) : null; },
+    async put(k, v) { if (writeOnly && m.has(k)) throw new Error("låst"); m.set(k, Buffer.from(v)); },
+  };
+}
+
+const config = (keys, over = {}) => ({
+  ...real, target: { endpoint: "https://s3.example.invalid", region: "eu", bucket: "kopi" }, public_key: keys.publicKey, ...over,
+  sources: [
+    { name: "flights", endpoint: "https://r2.example.invalid", bucket: "flights-backup", sets: real.sources[0].sets },
+    { name: "wx", endpoint: "https://r2.example.invalid", bucket: "wx-backup", sets: real.sources[1].sets },
+  ],
+});
+
+test("offsite.json er gyldig", () => {
+  assert.deepEqual(validateConfig(real), []);
+  assert.deepEqual(ready(real, {}).slice(0, 4), ["target.endpoint", "target.region", "target.bucket", "public_key"], "uten mål og nøkkel er jobben ikke klar");
+});
+
+test("ugyldig oppsett gir feil", () => {
+  const e = validateConfig({ target: { endpoint: "http://x/y" }, public_key: "nøkkel", keep_days: 20, max_minutes: 1000, sources: [
+    { name: "A", endpoint: "x", sets: [{ kind: "snapshot", target: "files", prefixes: ["t"], every_days: 60 }, { kind: "once", prefix: "files/" }, { kind: "ukjent" }] },
+  ] });
+  for (const s of ["target.endpoint", "public_key", "keep_days", "max_minutes", "name", "bucket", "prefiksene", "every_days", "flere sett", "kind"]) assert.ok(e.some((x) => x.includes(s)), s);
+});
+
+test("krypteringen kan bare leses med den private nøkkelen og under samme navn", () => {
+  const k = generateKeys(), other = generateKeys();
+  assert.ok(isPublicKey(k.publicKey));
+  assert.ok(!isPublicKey(k.privateKey));
+  const data = Buffer.from("spor og turer ".repeat(100));
+  const blob = encrypt(data, k.publicKey, "a/b");
+  assert.ok(!blob.includes(Buffer.from("spor og turer")), "innholdet er ikke lesbart");
+  assert.deepEqual(decrypt(blob, k.privateKey, "a/b"), data);
+  assert.notDeepEqual(encrypt(data, k.publicKey, "a/b"), blob, "ny engangsnøkkel hver gang");
+  assert.throws(() => decrypt(blob, other.privateKey, "a/b"));
+  assert.throws(() => decrypt(blob, k.privateKey, "a/c"), "flyttet fil");
+  const changed = Buffer.from(blob); changed[60] ^= 1;
+  assert.throws(() => decrypt(changed, k.privateKey, "a/b"), "endret fil");
+  assert.throws(() => decrypt(Buffer.from("tull"), k.privateKey, "a/b"));
+});
+
+test("signaturen er lik eksempelet i dokumentasjonen til S3", () => {
+  const h = sign({
+    method: "GET", url: "https://examplebucket.s3.amazonaws.com/test.txt", headers: { Range: "bytes=0-9" }, region: "us-east-1",
+    accessKeyId: "AKIAIOSFODNN7EXAMPLE", secretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", now: new Date("2013-05-24T00:00:00Z"),
+  });
+  assert.equal(h.authorization, "AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request, SignedHeaders=host;range;x-amz-content-sha256;x-amz-date, Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41");
+});
+
+test("klienten lister i sider, sender Content-MD5 og prøver igjen ved 503", async () => {
+  const calls = [];
+  let fail = 1;
+  const f = async (url, init) => {
+    calls.push({ url: new URL(url), init });
+    const u = new URL(url);
+    if (init.method === "PUT") {
+      if (fail-- > 0) return new Response("", { status: 503 });
+      return new Response("");
+    }
+    if (u.searchParams.get("list-type")) {
+      const second = u.searchParams.get("continuation-token") === "neste";
+      return new Response(`<ListBucketResult><IsTruncated>${second ? "false" : "true"}</IsTruncated>${second ? "" : "<NextContinuationToken>neste</NextContinuationToken>"}<Contents><Key>${second ? "b &amp; c" : "a"}</Key><Size>3</Size></Contents></ListBucketResult>`);
+    }
+    if (u.pathname.endsWith("/borte")) return new Response("<Error><Code>NoSuchKey</Code></Error>", { status: 404 });
+    return new Response("innhold");
+  };
+  const b = bucket({ endpoint: "https://s3.example.invalid/", bucket: "kopi", region: "eu", accessKeyId: "id", secretAccessKey: "hemmelig", fetch: f, retries: 2 });
+  assert.deepEqual([...(await b.list("p q+/")).keys()], ["a", "b & c"]);
+  assert.match(calls[0].url.search, /prefix=p%20q%2B%2F/, "mellomrom og + kodes som i signaturen");
+  assert.equal(await b.get("borte"), null);
+  assert.equal((await b.get("t/x y.igc")).toString(), "innhold");
+  assert.equal(calls.at(-1).url.pathname, "/kopi/t/x%20y.igc");
+  await b.put("k", Buffer.from("data"));
+  const put = calls.filter((c) => c.init.method === "PUT");
+  assert.equal(put.length, 2, "prøvde på nytt etter 503");
+  assert.equal(put[1].init.headers["content-md5"], "jXd/OF09/siBXSD3SWAm3A==");
+  assert.ok(put[1].init.headers.authorization.includes("SignedHeaders=content-md5;content-type;host;"));
+  const err = await bucket({ endpoint: "https://s3.example.invalid", bucket: "kopi", accessKeyId: "id", secretAccessKey: "s", fetch: async () => new Response("<Error><Code>AccessDenied</Code></Error>", { status: 403 }) }).get("t/hemmelig-navn").catch((e) => e);
+  assert.match(err.message, /HTTP 403 AccessDenied/);
+  assert.ok(!err.message.includes("hemmelig-navn"), "filnavnet er ikke med i feilen");
+  assert.deepEqual(parseList("<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>"), { objects: [], truncated: false, next: null });
+});
+
+test("kopierer kryptert, bare hele ukekopier, og ikke det samme to ganger", async () => {
+  const k = generateKeys();
+  const flights = fake({
+    "db/2026-12-24.json.gz": "dag 1", "db/2026-12-25.json.gz": "dag 2",
+    "ext/2026-12-20/ext_flights/0000.ndjson.gz": "del", "ext/2026-12-20/manifest.json": "{}",
+    "ext/2026-12-27/ext_flights/0000.ndjson.gz": "uferdig",
+    "t/u1/f1.igc": "spor", "img/u1/a.jpg": "bilde", "x/9/1.igc": "klubbspor", "t/u1/slettet.igc": "borte", "gone/t/u1/slettet.igc": "",
+    "state/backup.json": "{}",
+  });
+  const wx = fake({ "backup/2026-12-20/obs/00000.ndjson.gz": "målinger", "backup/2026-12-20/obs/00001.ndjson.gz.1": "ny del", "backup/2026-12-20/manifest.json": "{}" });
+  const dst = fake({}, { writeOnly: true });
+  const src = (s) => (s.name === "wx" ? wx : flights);
+  const now = Date.parse("2026-12-26T03:00:00Z");
+  const s1 = await run(config(k), { src, dst, now });
+  assert.ok(s1.done);
+  const keys = [...dst.m.keys()].sort();
+  assert.deepEqual(keys, [
+    "flights/db/2026-12-24.json.gz.hn1", "flights/db/2026-12-25.json.gz.hn1",
+    "flights/ext/2026-12-20/ext_flights/0000.ndjson.gz.hn1", "flights/ext/2026-12-20/manifest.json.hn1",
+    "flights/files/2026-12-26/img/u1/a.jpg.hn1", "flights/files/2026-12-26/manifest.json.hn1", "flights/files/2026-12-26/t/u1/f1.igc.hn1", "flights/files/2026-12-26/x/9/1.igc.hn1",
+    "wx/backup/2026-12-20/manifest.json.hn1", "wx/backup/2026-12-20/obs/00000.ndjson.gz.hn1", "wx/backup/2026-12-20/obs/00001.ndjson.gz.1.hn1",
+  ], "uferdig ukekopi, slettede filer og framdriften er ikke med");
+  assert.equal(decrypt(dst.m.get("flights/files/2026-12-26/t/u1/f1.igc.hn1"), k.privateKey, "flights/files/2026-12-26/t/u1/f1.igc.hn1").toString(), "spor");
+  const man = JSON.parse(decrypt(dst.m.get("flights/files/2026-12-26/manifest.json.hn1"), k.privateKey, "flights/files/2026-12-26/manifest.json.hn1"));
+  assert.equal(man.files, 3);
+  for (const v of dst.m.values()) assert.ok(!v.includes(Buffer.from("spor")) && !v.includes(Buffer.from("dag 1")), "ingenting i klartekst");
+
+  // Neste dag: bare den nye dagskopien og ukekopien som er blitt hel. Filene har en hel kopi som er ny nok.
+  flights.m.set("db/2026-12-26.json.gz", Buffer.from("dag 3"));
+  flights.m.set("ext/2026-12-27/manifest.json", Buffer.from("{}"));
+  flights.m.set("t/u1/f2.igc", Buffer.from("nytt spor"));
+  flights.gets = 0;
+  const s2 = await run(config(k), { src, dst, now: now + DAY });
+  assert.equal(s2.files, 3);
+  assert.equal(flights.gets, 3, "leser bare det som mangler");
+  assert.ok(dst.m.has("flights/ext/2026-12-27/manifest.json.hn1"));
+  assert.ok(!dst.m.has("flights/files/2026-12-27/t/u1/f2.igc.hn1"));
+
+  // Etter 28 dager kommer en ny hel kopi av filene, med det nye sporet
+  const s3 = await run(config(k), { src, dst, now: now + 28 * DAY });
+  assert.equal(s3.snapshots, 1);
+  assert.ok(dst.m.has("flights/files/2027-01-23/t/u1/f2.igc.hn1"));
+  assert.ok(dst.m.has("flights/files/2027-01-23/manifest.json.hn1"));
+});
+
+test("en kopi av filene som ikke ble ferdig, fortsetter neste gang", async () => {
+  const k = generateKeys();
+  const files = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`x/1/${String(i).padStart(2, "0")}.igc`, "spor " + i]));
+  const flights = fake(files), wx = fake();
+  const dst = fake({}, { writeOnly: true });
+  const now = Date.parse("2026-12-26T03:00:00Z");
+  let ticks = 0;
+  const s1 = await run(config(k), { src: (s) => (s.name === "wx" ? wx : flights), dst, now, deadline: 10, clock: () => ticks++, parallel: 1 });
+  assert.equal(s1.done, false);
+  assert.ok(!dst.m.has("flights/files/2026-12-26/manifest.json.hn1"));
+  const first = [...dst.m.keys()].length;
+  assert.ok(first > 0 && first < 30);
+  const s2 = await run(config(k), { src: (s) => (s.name === "wx" ? wx : flights), dst, now: now + DAY });
+  assert.ok(s2.done);
+  assert.equal(s2.files, 30 - first, "fortsetter i samme kopi, uten å skrive noe på nytt");
+  assert.ok(dst.m.has("flights/files/2026-12-26/manifest.json.hn1"));
+});
+
+test("gjenopprettingen dekrypterer til navnene fra kilden", async () => {
+  const k = generateKeys();
+  const dst = fake();
+  const name = "flights/db/2026-12-24.json.gz" + SUFFIX;
+  dst.m.set(name, encrypt(Buffer.from("dag 1"), k.publicKey, name));
+  dst.m.set("../ut" + SUFFIX, encrypt(Buffer.from("x"), k.publicKey, "../ut" + SUFFIX));
+  const dir = mkdtempSync(join(tmpdir(), "offsite-"));
+  try {
+    assert.equal(await restore({ dst, prefix: "flights/", dir, privateKey: k.privateKey }), 1);
+    assert.equal(readFileSync(join(dir, "flights/db/2026-12-24.json.gz"), "utf8"), "dag 1");
+    await assert.rejects(restore({ dst, prefix: "", dir, privateKey: k.privateKey }), /Ugyldig filnavn/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

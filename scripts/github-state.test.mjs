@@ -161,6 +161,13 @@ test("github.json i repoet er gyldig, og standardverdiene slås sammen riktig", 
   assert.deepEqual(web.environments.cloudflare.reviewers, [{ team: "maintainers" }]);
   assert.equal(web.security.private_vulnerability_reporting, true);
   assert.equal(web.security.code_security_configuration, "hofstadnet-org-config-1");
+  // Køen tester den sammenslåtte koden, så kravet om oppdatert gren skal være av der køen er på, ellers må hver PR testes to ganger
+  for (const name of Object.keys(config.repos)) {
+    for (const rs of Object.values(expandRepo(config, name).rulesets)) {
+      if (rs.rules.merge_queue) assert.equal(rs.rules.required_status_checks.strict_required_status_checks_policy, false, name);
+    }
+  }
+  assert.equal(expandRepo(config, "flights").rulesets["Main protection"].rules.merge_queue.merge_method, "SQUASH");
   const status = expandRepo(config, "status").rulesets["Main protection"];
   assert.deepEqual(Object.keys(status.rules), ["deletion", "non_fast_forward", "pull_request", "required_status_checks", "code_scanning"]);
   assert.deepEqual(status.bypass_actors, [{ role: "admin", mode: "pull_request" }, { app: "hofstadnet-status", mode: "always" }]);

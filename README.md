@@ -98,6 +98,10 @@ Et repo som ikke står i `github.json`, meldes av auditen.
 Endre `github.json` i en pull request, merge, og kjør `--apply`. En endring som er gjort i nettleseren, meldes av
 auditen, og overskrives ved neste `--apply` hvis fila ikke er oppdatert.
 
+Et repo der flere pull requests merges samtidig, kan ha kø før sammenslåing (`merge_queue` i regelsettet, som i flights).
+Arbeidsflytene med de påkrevde sjekkene må da også kjøre på `merge_group`, ellers står køen fast, og kravet om oppdatert
+gren (`strict_required_status_checks_policy`) skal være av.
+
 ## Audit-appen
 
 Revisjonen leser innstillinger i hvert repo, noe `GITHUB_TOKEN` ikke kan. Den bruker GitHub-appen «HofstadNET Audit»:

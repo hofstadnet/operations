@@ -813,16 +813,24 @@ function diffPages(add, name, p, want, l) {
     return;
   }
   const body = { build_type: want.build_type, ...(want.source ? { source: want.source } : {}) };
+  // Uten eget domene har GitHub ingen sertifikat å tvinge HTTPS med (github.io er alltid HTTPS), og API-et svarer
+  // 404 «The certificate does not exist yet» hvis https_enforced sendes med.
+  const cname = want.cname ?? null;
+  const put = { ...body, cname, ...(cname ? { https_enforced: want.https_enforced } : {}) };
   if (!l) {
     add(name, "Pages er ikke slått på", "change", [
       { method: "POST", path: `${p}/pages`, body },
-      { method: "PUT", path: `${p}/pages`, body: { ...body, cname: want.cname ?? null, https_enforced: want.https_enforced } },
+      { method: "PUT", path: `${p}/pages`, body: put },
     ]);
     return;
   }
-  const ks = Object.keys(want).filter((k) => !same(want[k], l[k]));
-  if (ks.length) add(name, ks.map((k) => `Pages: \`${k}\` er ${fmt(l[k])}, skal være ${fmt(want[k])}`), "change",
-    [{ method: "PUT", path: `${p}/pages`, body: { ...body, cname: want.cname ?? null, https_enforced: want.https_enforced } }]);
+  // Felt som starter med _ er kommentarer. cname sammenlignes alltid, så et domene som ikke står i fila, blir fjernet.
+  const ks = [...new Set([...Object.keys(want), "cname"])]
+    .filter((k) => !k.startsWith("_"))
+    .filter((k) => !(k === "https_enforced" && !cname))
+    .filter((k) => !same(k === "cname" ? cname : want[k], k === "cname" ? l.cname ?? null : l[k]));
+  if (ks.length) add(name, ks.map((k) => `Pages: \`${k}\` er ${fmt(l[k])}, skal være ${fmt(k === "cname" ? cname : want[k])}`), "change",
+    [{ method: "PUT", path: `${p}/pages`, body: put }]);
 }
 
 // ---------------------------------------------------------------------------------------------------------------

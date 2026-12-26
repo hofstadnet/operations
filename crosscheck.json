@@ -5,7 +5,7 @@
     {
       "name": "Rapportene til statussiden (hofstadnet-status/1)",
       "owner": "hofstadnet/wx:schema/status/v1.json",
-      "copies": ["hofstadnet/flights:contracts/status/v1.json", "hofstadnet/status:worker/contracts/status/v1.json"]
+      "copies": ["hofstadnet/flights:contracts/status/v1.json", "hofstadnet/status:worker/contracts/status/v1.json", "hofstadnet/airspace:contracts/status/v1.json"]
     },
     {
       "name": "RPC WxApi",

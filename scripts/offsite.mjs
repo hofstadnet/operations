@@ -11,7 +11,8 @@
 //             Manifestet kopieres sist, så en mappe med manifest i målet er hel
 //   snapshot  en full kopi av filene under `prefixes` i <navn>/<target>/<dato>/ når den siste hele er eldre enn
 //             `every_days`. Filer med et merke under `exclude_marked` (slettet på siden) er ikke med. Kopien fordeles
-//             på flere kjøringer og er hel når manifest.json er skrevet
+//             på flere kjøringer og er hel når manifest.json er skrevet. Mellom de hele kopiene fylles den siste på
+//             med nye filer hver natt (manifestet lister det som fantes da den ble hel)
 // I målet heter hver fil <navn>/<nøkkel i kilden>.hn1.
 //
 // Bruk:
@@ -145,15 +146,18 @@ export async function run(config, { src, dst, now = Date.now(), deadline = Infin
         const days = [...snaps.keys()].sort();
         const lastComplete = days.filter((d) => snaps.get(d).complete).pop();
         const open = days.filter((d) => !snaps.get(d).complete && (!lastComplete || d > lastComplete)).pop();
-        if (lastComplete && !open && now - Date.parse(lastComplete) < set.every_days * DAY) continue;
-        // En påbegynt kopi som er så gammel at de første filene snart slettes av leverandøren, startes på nytt
-        const day = open && now - Date.parse(open) < (config.keep_days - set.every_days) * DAY ? open : dayOf(now);
+        // Er den siste hele kopien ny nok, fylles den på med filene som er kommet til siden, så nye spor ikke venter
+        // på neste hele kopi. Ellers fortsetter en påbegynt kopi, eller en ny startes. En påbegynt kopi som er så gammel
+        // at de første filene snart slettes av leverandøren, startes på nytt.
+        const fresh = lastComplete && !open && now - Date.parse(lastComplete) < set.every_days * DAY;
+        const day = fresh ? lastComplete : open && now - Date.parse(open) < (config.keep_days - set.every_days) * DAY ? open : dayOf(now);
         const done = snaps.get(day)?.keys || new Set();
         const marked = set.exclude_marked ? await from.list(set.exclude_marked) : new Map();
         const files = new Map();
         for (const p of set.prefixes) for (const [k, size] of await from.list(p)) if (!marked.has(set.exclude_marked + k)) files.set(k, size);
         const todo = [...files.keys()].filter((k) => !done.has(k)).sort();
         if (!(await pool(todo, parallel, (k) => copy(from, k, s.name, `${set.target}/${day}/${k}`), stop))) { stats.done = false; continue; }
+        if (fresh) { stats.sets.push({ source: s.name, set: set.target, files: stats.files - before }); continue; }
         // Manifestet lister det som var i kilden da kopien ble hel, så en gjenoppretting vet hva som skal finnes
         const manifest = JSON.stringify({ day, source: s.bucket, prefixes: set.prefixes, files: files.size, bytes: [...files.values()].reduce((a, b) => a + b, 0), keys: [...files].map(([key, size]) => ({ key, size })) });
         const t = `${base}${day}/manifest.json${SUFFIX}`;

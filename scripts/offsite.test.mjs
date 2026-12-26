@@ -130,16 +130,18 @@ test("kopierer kryptert, bare hele ukekopier, og ikke det samme to ganger", asyn
   assert.equal(man.files, 3);
   for (const v of dst.m.values()) assert.ok(!v.includes(Buffer.from("spor")) && !v.includes(Buffer.from("dag 1")), "ingenting i klartekst");
 
-  // Neste dag: bare den nye dagskopien og ukekopien som er blitt hel. Filene har en hel kopi som er ny nok.
+  // Neste dag: den nye dagskopien, ukekopien som er blitt hel, og det nye sporet i den hele kopien av filene, som er ny nok
   flights.m.set("db/2026-12-26.json.gz", Buffer.from("dag 3"));
   flights.m.set("ext/2026-12-27/manifest.json", Buffer.from("{}"));
   flights.m.set("t/u1/f2.igc", Buffer.from("nytt spor"));
   flights.gets = 0;
   const s2 = await run(config(k), { src, dst, now: now + DAY });
-  assert.equal(s2.files, 3);
-  assert.equal(flights.gets, 3, "leser bare det som mangler");
+  assert.equal(s2.files, 4);
+  assert.equal(s2.snapshots, 0);
+  assert.equal(flights.gets, 4, "leser bare det som mangler");
   assert.ok(dst.m.has("flights/ext/2026-12-27/manifest.json.hn1"));
-  assert.ok(!dst.m.has("flights/files/2026-12-27/t/u1/f2.igc.hn1"));
+  assert.ok(dst.m.has("flights/files/2026-12-26/t/u1/f2.igc.hn1"), "fylt på i den hele kopien");
+  assert.ok(![...dst.m.keys()].some((k) => k.startsWith("flights/files/2026-12-27/")), "ingen ny hel kopi");
 
   // Etter 28 dager kommer en ny hel kopi av filene, med det nye sporet
   const s3 = await run(config(k), { src, dst, now: now + 28 * DAY });

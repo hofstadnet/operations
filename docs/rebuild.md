@@ -33,6 +33,8 @@ lagret utenfor tjenestene, og innloggingen i passordbehandleren.
 
 1. **Repoene:** push klonene til nye repoer med samme navn i `hofstadnet`. **Manuelt**: repoer lages ikke
    automatisk. Nye repoer lages fra `repo-template`.
+   Skal et repo få ny historikk (uten de gamle commitene og PR-ene), flyttes det med `scripts/move-repo.mjs`, se
+   [move-repo.md](move-repo.md).
 2. **Innstillingene:** `node scripts/apply-settings.mjs`, se over planen, og `--apply`. Kjør planen igjen: den skal være
    tom, bortsett fra det som er manuelt.
 3. **Manuelt**, listet av `node scripts/apply-settings.mjs --manual`:

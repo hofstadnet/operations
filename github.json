@@ -258,6 +258,11 @@
           "prevent_self_review": false,
           "secrets": ["CLOUDFLARE_API_TOKEN", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
         },
+        "flytting": {
+          "_about": "Arbeidsflyten Flytting (scripts/move-repo.mjs): kopierer hemmelighetene kryptert til et nytt repo. Krever godkjenning, fordi planen med nøklene kommer utenfra.",
+          "reviewers": [{ "team": "maintainers" }],
+          "prevent_self_review": false
+        },
         "production": {
           "_about": "Publisering av Workeren med wrangler (jobben deploy i ci.yml). Bare main, uten godkjenning. Deploytokenet og verdiene Workeren trenger.",
           "secrets": ["CLOUDFLARE_DEPLOY_TOKEN", "OWNER_EMAIL", "OWNER_ID", "OWNER_NAME", "TOKEN_KEY"]
@@ -300,6 +305,11 @@
           "reviewers": [{ "team": "maintainers" }],
           "prevent_self_review": false,
           "secrets": ["CLOUDFLARE_API_TOKEN", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
+        },
+        "flytting": {
+          "_about": "Arbeidsflyten Flytting (scripts/move-repo.mjs): kopierer hemmelighetene kryptert til et nytt repo. Krever godkjenning, fordi planen med nøklene kommer utenfra.",
+          "reviewers": [{ "team": "maintainers" }],
+          "prevent_self_review": false
         },
         "production": {
           "_about": "Publisering av Workeren med wrangler (jobben deploy i ci.yml). Bare main, uten godkjenning. Deploytokenet, lesetokenet som finner databasen og Access-appen, og verdiene Workeren trenger.",

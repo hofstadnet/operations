@@ -21,7 +21,8 @@ Repoet har ikke noe bygg og ingen pakker.
 | `node scripts/crosscheck.mjs --validate` | Etter endringer i `crosscheck.json` |
 | `node scripts/crosscheck.mjs` | Samspillet mellom sidene utenfra (bare lesing, med nettverk) |
 
-`node scripts/apply-settings.mjs --apply` endrer innstillingene i organisasjonen. Det kjøres bare av en eier, aldri av
+`node scripts/apply-settings.mjs --apply` og `node scripts/move-repo.mjs` med `--move`, `--rollback` eller `--delete`
+endrer organisasjonen. Det kjøres bare av en eier, aldri av
 en agent uten at eieren har bedt om det.
 
 ## Regler

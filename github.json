@@ -437,6 +437,31 @@
         }
       }
     },
+    "account": {
+      "visibility": "public",
+      "settings": {
+        "description": "Felles konto for hofstad.net: nivåer, tilgang per side og tokener for Flylogg, Været og Status"
+      },
+      "rulesets": {
+        "Main protection": {
+          "extends": "main",
+          "rules": {
+            "required_status_checks": {
+              "required_status_checks": ["build", "dependency-review", "workflow-security"]
+            }
+          }
+        }
+      },
+      "variables": {
+        "CLOUDFLARE_ACCOUNT_ID": "b055719a9337c9d844c7b41ee78fcad9"
+      },
+      "environments": {
+        "production": {
+          "_about": "Publisering av Workeren hofstadnet-account (jobben deploy i ci.yml). Bare main, uten godkjenning. Deploytokenet (Workers Scripts og D1) og eieren (OWNER_EMAIL, OWNER_NAME).",
+          "secrets": ["CLOUDFLARE_DEPLOY_TOKEN", "OWNER_EMAIL", "OWNER_NAME"]
+        }
+      }
+    },
     "token-rotator": {
       "visibility": "public",
       "settings": {

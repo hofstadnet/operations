@@ -26,6 +26,11 @@
       "name": "RPC AirspaceApi",
       "owner": "hofstadnet/airspace:contracts/rpc/AirspaceApi.json",
       "copies": ["hofstadnet/flights:contracts/rpc/AirspaceApi.json", "hofstadnet/wx:schema/rpc/AirspaceApi.json"]
+    },
+    {
+      "name": "RPC AccountApi",
+      "owner": "hofstadnet/account:contracts/rpc/AccountApi.json",
+      "copies": ["hofstadnet/wx:schema/rpc/AccountApi.json"]
     }
   ],
   "smoke": {

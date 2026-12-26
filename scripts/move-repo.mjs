@@ -8,6 +8,8 @@
 //   node scripts/move-repo.mjs wx --delete                          sletter det gamle, når kontrollen er grønn
 //   --backup <mappe>                                                kopiene og tilstanden (standard ../flytting)
 //   --allow-open                                                    med --delete: slett selv om noe er åpent
+//   --fill                                                          før --move: lag hemmeligheter repoet mangler, av
+//                                                                   det det har i eldre form (Flytting i repoet selv)
 //   --allow-missing                                                 med --move: kopier selv om hemmeligheter mangler
 //
 // Flyttingen kan kjøres på nytt: hvert steg ser hva som alt er gjort, og stopper ved første feil. Det gamle repoet får
@@ -407,33 +409,81 @@ async function copySecrets(ctx, name) {
         + missing.map((m) => `gh secret set ${m.name} --repo ${oldFull} --env ${m.env}`).join("\n  "));
     }
     for (const m of manual) console.log(`  ${m} er en repohemmelighet og kopieres ikke: gh secret set ${m} --repo ${full}`);
-    const id = await dispatch(gh, oldFull, MOVE_WORKFLOW, { plan: JSON.stringify(plan) });
-    const run = await waitRun(gh, oldFull, id, [MOVE_ENV, ...plan.order]);
-    if (run.conclusion !== "success") throw new Error(`Flytting feilet: ${run_url(oldFull, id)}`);
-    const tmp = mkdtempSync(join(tmpdir(), "move-"));
-    try {
-      sh("gh", ["run", "download", String(id), "-R", oldFull, "-D", tmp]);
-      let n = 0;
-      for (const d of readdirSync(tmp)) {
-        for (const s of JSON.parse(readFileSync(join(tmp, d, "sealed.json"), "utf8"))) {
-          if (!plan.envs[s.env]?.names.includes(s.name)) continue;
-          await gh.call("PUT", `/repos/${full}/environments/${encodeURIComponent(s.env)}/secrets/${s.name}`,
-            { encrypted_value: s.encrypted_value, key_id: s.key_id });
-          n++;
-        }
-      }
-      console.log(`  ${n} hemmeligheter lagt inn`);
-    } finally {
-      rmSync(tmp, { recursive: true, force: true });
-      for (const a of (await gh.call("GET", `/repos/${oldFull}/actions/runs/${id}/artifacts`)).artifacts) {
-        await gh.call("DELETE", `/repos/${oldFull}/actions/artifacts/${a.id}`);
-      }
-    }
+    await sealInto(gh, oldFull, full, plan);
   }
   if ((want.secrets || []).includes("SOURCE_TERMS") && termsText && !(await gh.secretNames(`/repos/${full}/actions/secrets`)).includes("SOURCE_TERMS")) {
     console.log("- legger inn ordlista (SOURCE_TERMS)");
     sh("gh", ["secret", "set", "SOURCE_TERMS", "--repo", full], { input: termsText });
   }
+}
+
+/**
+ * Kjører Flytting i `from` med planen, og legger de krypterte verdiene inn i `to`. Artefakten slettes etterpå.
+ * `to` kan være samme repo som `from` (--fill).
+ */
+async function sealInto(gh, from, to, plan) {
+  const id = await dispatch(gh, from, MOVE_WORKFLOW, { plan: JSON.stringify(plan) });
+  const run = await waitRun(gh, from, id, [MOVE_ENV, ...plan.order]);
+  if (run.conclusion !== "success") throw new Error(`Flytting feilet: ${run_url(from, id)}`);
+  const tmp = mkdtempSync(join(tmpdir(), "move-"));
+  try {
+    sh("gh", ["run", "download", String(id), "-R", from, "-D", tmp]);
+    let n = 0;
+    for (const d of readdirSync(tmp)) {
+      for (const s of JSON.parse(readFileSync(join(tmp, d, "sealed.json"), "utf8"))) {
+        if (!plan.envs[s.env]?.names.includes(s.name)) continue;
+        await gh.call("PUT", `/repos/${to}/environments/${encodeURIComponent(s.env)}/secrets/${s.name}`,
+          { encrypted_value: s.encrypted_value, key_id: s.key_id });
+        n++;
+      }
+    }
+    console.log(`  ${n} hemmeligheter lagt inn`);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+    for (const a of (await gh.call("GET", `/repos/${from}/actions/runs/${id}/artifacts`)).artifacts) {
+      await gh.call("DELETE", `/repos/${from}/actions/artifacts/${a.id}`);
+    }
+  }
+}
+
+/**
+ * Planen for --fill: bare hemmelighetene fra github.json som repoet mangler, med nøklene til repoet selv. Flytting
+ * lager dem av det repoet har i en eldre form (seal.mjs i repoet), så de finnes før --move.
+ */
+export function fillPlan({ config, name, envKeys, envSecrets }) {
+  const r = expandRepo(config, name);
+  const envs = {}, order = [];
+  for (const [env, e] of Object.entries(r.environments || {})) {
+    const lack = (e.secrets || []).filter((s) => !(envSecrets[env] || []).includes(s));
+    if (!lack.length) continue;
+    const key = envKeys[env];
+    if (!key) throw new Error(`mangler nøkkelen til miljøet ${env}`);
+    envs[env] = { key_id: key.key_id, key: key.key, names: lack };
+    order.push(env);
+  }
+  return { target: `${config.org.login}/${name}`, order, envs };
+}
+
+async function fill(ctx, name) {
+  const { gh, org, config } = ctx;
+  const full = `${org}/${name}`;
+  if (await gh.repo(org, name + OLD_SUFFIX)) { console.error(`--fill er bare for før --move, og ${full}${OLD_SUFFIX} finnes.`); return 2; }
+  const want = expandRepo(config, name);
+  const envNames = Object.entries(want.environments || {}).filter(([, e]) => (e.secrets || []).length).map(([n]) => n);
+  const read = async () => {
+    const out = {};
+    for (const env of envNames) out[env] = await gh.secretNames(`/repos/${full}/environments/${encodeURIComponent(env)}/secrets`);
+    return out;
+  };
+  const envKeys = {};
+  for (const env of envNames) envKeys[env] = await gh.call("GET", `/repos/${full}/environments/${encodeURIComponent(env)}/secrets/public-key`);
+  const plan = fillPlan({ config, name, envKeys, envSecrets: await read() });
+  if (!plan.order.length) { console.log(`${full} har alle hemmelighetene fra github.json.`); return 0; }
+  for (const env of plan.order) console.log(`- ${env}: lager ${plan.envs[env].names.join(", ")}`);
+  await sealInto(gh, full, full, plan);
+  const left = fillPlan({ config, name, envKeys, envSecrets: await read() });
+  for (const env of left.order) console.log(`  ${env} mangler fortsatt ${left.envs[env].names.join(", ")}`);
+  return left.order.length ? 1 : 0;
 }
 
 async function verify(ctx, name) {
@@ -539,7 +589,7 @@ async function main(argv) {
   const termsFile = opt("--terms");
   const termsText = termsFile ? decodeTerms(readFileSync(termsFile)) : "";
   const terms = parseTerms(termsText);
-  if ((flag("--move") || !argv.some((a) => ["--verify", "--rollback", "--delete"].includes(a))) && !terms.length) {
+  if ((flag("--move") || !argv.some((a) => ["--verify", "--rollback", "--delete", "--fill"].includes(a))) && !terms.length) {
     console.error("--terms <fil> mangler eller er tom: ordlista trengs for å sjekke innholdet før det legges i det nye repoet.");
     return 2;
   }
@@ -548,6 +598,7 @@ async function main(argv) {
   for (const name of names) {
     let c;
     if (flag("--move")) c = await move(ctx, name);
+    else if (flag("--fill")) c = await fill(ctx, name);
     else if (flag("--verify")) c = await verify(ctx, name);
     else if (flag("--rollback")) c = await rollback(ctx, name);
     else if (flag("--delete")) c = await remove(ctx, name, flag("--allow-open"));
@@ -555,7 +606,7 @@ async function main(argv) {
     code = Math.max(code, c);
     if (c === 2) break;
   }
-  if (!argv.some((a) => ["--move", "--verify", "--rollback", "--delete"].includes(a))) console.log("\nBare planen. Kjør med --move for å flytte.");
+  if (!argv.some((a) => ["--move", "--verify", "--rollback", "--delete", "--fill"].includes(a))) console.log("\nBare planen. Kjør med --move for å flytte.");
   return code;
 }
 

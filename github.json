@@ -313,7 +313,7 @@
         },
         "production": {
           "_about": "Publisering av Workeren med wrangler (jobben deploy i ci.yml). Bare main, uten godkjenning. Deploytokenet, lesetokenet som finner databasen og Access-appen, og verdiene Workeren trenger.",
-          "secrets": ["ALERT_TO", "ALLOWED_USERS", "CLOUDFLARE_API_TOKEN_READ", "CLOUDFLARE_DEPLOY_TOKEN", "FEED_KEYS", "OWNER_EMAIL", "USER_AGENT"]
+          "secrets": ["ALERT_FROM", "ALERT_TO", "ALLOWED_USERS", "CLOUDFLARE_API_TOKEN_READ", "CLOUDFLARE_DEPLOY_TOKEN", "FEED_KEYS", "OWNER_EMAIL", "USER_AGENT"]
         }
       }
     },

@@ -414,7 +414,7 @@
           }
         }
       },
-      "variables": { "AUDIT_APP_CLIENT_ID": "5899742", "OFFSITE_ENABLED": "false" },
+      "variables": { "AUDIT_APP_CLIENT_ID": "5899742", "OFFSITE_ENABLED": "true" },
       "environments": {
         "audit": { "secrets": ["AUDIT_APP_PRIVATE_KEY"] },
         "offsite": {

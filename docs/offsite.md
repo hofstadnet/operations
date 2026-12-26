@@ -12,7 +12,7 @@ Oppsettet står i [`offsite.json`](../offsite.json). I målet heter hver fil `<s
 |---|---|---|---|
 | `flights-backup` `db/` | Brukertabellene, én fil per dag | Hver natt, filene som er nye | `flights/db/` |
 | `flights-backup` `ext/` | Klubbdataene, én hel kopi per uke | Når kopien er hel (har `manifest.json`) | `flights/ext/<dag>/` |
-| `flights-backup` `t/`, `img/`, `x/`, `raw/` | Sporene, bildene, klubbsporene og rådataene | En hel kopi hver 28. dag, uten filer som er slettet på siden (merket i `gone/`) | `flights/files/<dag>/` |
+| `flights-backup` `t/`, `img/`, `x/`, `raw/` | Sporene, bildene, klubbsporene og rådataene | En hel kopi hver 28. dag, uten filer som er slettet på siden (merket i `gone/`). Hver natt fylles den siste hele kopien på med nye filer | `flights/files/<dag>/` |
 | `wx-backup` `backup/` | Alle tabellene i Været, én hel kopi per uke | Når kopien er hel | `wx/backup/<dag>/` |
 
 Rådataene i `wx-raw` og varselarkivet i Været er ikke med ennå. Det er en linje i `offsite.json` når de skal med.

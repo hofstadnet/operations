@@ -96,7 +96,8 @@ seg selv når kontrollen går igjen.
 | Access-appene for `/api/` | hvert repo | `infra/` i flights og wx, `worker/infra/` i status |
 | Domenet til hver Worker | hvert repo | `wrangler.jsonc` eller repovariabelen for adressen |
 | Innstillingene i GitHub | operations | `github.json` |
-| Sertifikater og utløpsdatoer | operations | `certificates.json`, `expiry.json` |
+| Sertifikater | operations | `certificates.json` |
+| Utløpsdatoer | status | Tabellen `expiry`, Avansert › Avhengigheter |
 | Toppfeltet og temaet (mørk standard) | wx | Kopieres til status og de andre sidene og holdes like |
 
 ## Felles regler

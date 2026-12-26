@@ -22,7 +22,6 @@ navn.
 | `crosscheck.json`, `scripts/crosscheck.mjs`, `.github/workflows/crosscheck.yml` | «Samspill»: hver time, og etter hver publisering i flights, wx og status, sjekker den utenfra og uten innlogging at kopiene av kontraktene mellom repoene er like dem hos eieren, at forsidene svarer, at `/api/` er lukket, at statussiden har ferske rapporter og at lenkene mellom sidene virker. Holder én sak åpen så lenge noe feiler. Se [docs/ecosystem.md](docs/ecosystem.md#kontrakter-og-samspill) |
 | `offsite.json`, `scripts/offsite.mjs`, `.github/workflows/offsite.yml` | «Kopi utenfor Cloudflare»: hver natt kopieres sikkerhetskopiene til Flylogg og Været kryptert til en bøtte hos Backblaze B2 i EU, låst i 30 dager. Hoppes over når `OFFSITE_ENABLED` ikke er `true`. Se [docs/offsite.md](docs/offsite.md) |
 | `scripts/move-repo.mjs` | Flytter et repo til et nytt repo med samme navn og én commit, med innstillingene og hemmelighetene, og sletter det gamle når det nye er kontrollert. Se [docs/move-repo.md](docs/move-repo.md) |
-| `expiry.json`, `.github/workflows/expiry.yml` | «Utløper snart»: hver mandag oppretter den en sak når noe i `expiry.json` utløper innen 45 dager (90 for domenet), og lukker den når datoen er flyttet. Følg dette repoet (Issues) for å få e-posten |
 | `.github/workflows/security.yml` | `dependency-review` og zizmor på arbeidsflytene (`workflow-security`) |
 | `.github/workflows/code-scanning.yml` | CodeQL for skriptene og arbeidsflytene |
 | `.github/workflows/scorecard.yml` | OpenSSF Scorecard hver mandag |
@@ -131,8 +130,11 @@ når en eier kjører `node scripts/apply-settings.mjs`.
 
 ## Når et token eller en dato fornyes
 
-1. Forny tokenet, `security.txt` eller domenet der det ligger (fremgangsmåten står i saken og i `expiry.json`).
-2. Sett den nye utløpsdatoen i `expiry.json` i en pull request. Når den er merget, lukkes den åpne saken av seg selv.
+Lista over det som utløper, ligger ikke her lenger, men i databasen til statussiden, bare synlig for eieren
+(Avansert › Avhengigheter på statussiden). Den varsler på e-post før noe går ut. Se [beslutning 0005](docs/decisions/0005-utlop-i-statussiden.md).
+
+1. Forny tokenet, `security.txt` eller domenet der det ligger (fremgangsmåten står i e-posten og i lista).
+2. Sett den nye utløpsdatoen i Avansert › Avhengigheter på statussiden. Da stopper varslet.
 
 ## Sjekker
 

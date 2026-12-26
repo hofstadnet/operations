@@ -14,7 +14,7 @@ grunnen.
 | Reservesiden for status (Upptime, uten eget domene) | `.upptimerc.yml` i status | Upptime og GitHub Pages i status |
 | Flyloggen flights.hofstad.net: Workeren, D1, R2, Access og innloggingen med Google | `infra/` og `wrangler.jsonc` i flights | «Infrastruktur» og «Deploy» i flights. Rekkefølgen står i `infra/README.md` der |
 | Værtjenesten wx.hofstad.net: Workeren, D1, R2 og Access (samme Google-innlogging som flights) | `infra/` og `wrangler.jsonc` i wx | «Infrastructure» og «Build» i wx. Rekkefølgen står i `infra/README.md` der |
-| Utløpsdatoer for tokens, `security.txt` og domenet | `expiry.json` | «Utløper snart» varsler |
+| Utløpsdatoer for tokens, `security.txt` og domenet | Databasen til statussiden (Avansert › Avhengigheter, «Last ned lista» gir en fil) | E-post fra statussiden |
 | Kontroll av alt over | `github.json`, `certificates.json`, `infra/` | «Revisjon», «Sertifikatsjekk», avvikssjekken i `infra.yml` |
 
 ## 1. Kontoer (manuelt)
@@ -64,7 +64,7 @@ lagret utenfor tjenestene, og innloggingen i passordbehandleren.
    `hofstadnet-tofu` (privat), R2-tokenene `hofstadnet-tofu-state` (Object Read & Write på bare den bøtta) og `hofstadnet-tofu-state-read`
    (Object Read på bare den bøtta),
    Cloudflare-tokenet `hofstadnet-tofu` og passfrasen. **Manuelt**: koden skal ikke kunne lage sine egne nøkler. Sett
-   de nye utløpsdatoene i `expiry.json`.
+   de nye utløpsdatoene i statussiden (Avansert › Avhengigheter).
 3. **Hemmelighetene og `TOFU_ENABLED=true`** i hofstadnet-web (tabellen under), og «Run workflow» på
    «Infrastruktur». Apply lager DNS-postene, CAA, DNSSEC, soneinnstillingene, WAF-regelen, rate limiting,
    videresendingen fra www og varslene. Finnes ressursene allerede, importeres de først med en midlertidig
@@ -145,8 +145,8 @@ når de skal flyttes.
 ## 6. Kontroll
 
 1. `node scripts/apply-settings.mjs --check` gir ingen endringer utover det som er manuelt.
-2. «Revisjon», «Sertifikatsjekk» og «Utløper snart» her, og «Infrastruktur» og «Bygg» i hofstadnet-web, kjøres med
+2. «Revisjon» og «Sertifikatsjekk» her, og «Infrastruktur» og «Bygg» i hofstadnet-web, kjøres med
    «Run workflow» og går grønt. Planen i «Infrastruktur» viser «No changes».
 3. https://hofstad.net, https://www.hofstad.net (videresendes) og https://status.hofstad.net svarer, og DNSSEC
    valideres (`delegationSigned` i https://rdap.org/domain/hofstad.net).
-4. Nye utløpsdatoer for alle tokenene står i `expiry.json`.
+4. Nye utløpsdatoer for alle tokenene står i statussiden (Avansert › Avhengigheter).

@@ -12,6 +12,7 @@ i hvert repo. Gjenoppbyggingen står i [rebuild.md](rebuild.md).
 | wx.hofstad.net (Været) | wx | Værmålinger, kart, API og MCP | Worker `wx` | D1 `wx`, R2 `wx-raw` og `wx-backup` |
 | (ingen adresse) | wx, mappa `fc/` | Varslene fra værmodellene og treffsikkerheten | Worker `wx-fc` | D1 `wx-fc` |
 | (ingen adresse) | airspace | Det felles luftrommet for Flylogg og Været, hentet én gang i døgnet | Worker `hofstadnet-airspace` | D1 `hofstadnet-airspace` |
+| (ingen adresse, egen Cloudflare-konto) | token-rotator | Fornyer Cloudflare-tokenene til Actions hver natt og melder til Status | Worker `hofstadnet-token-rotator` | KV `token-rotator-state` |
 | status.hofstad.net (Status) | status, mappa `worker/` | Den felles statussiden, med «Avansert» for eieren | Worker `hofstadnet-status` | D1 `hofstadnet-status` |
 | hofstadnet.github.io/status/ | status | Reservesiden (Upptime), som virker uten Cloudflare | GitHub Pages | Historikken i repoet |
 

@@ -55,7 +55,7 @@ manglende navnene og repoets egne nøkler, og legger resultatet inn i samme repo
 
 ## Kontrollen
 
-Grønn når det nye repoet har én commit med samme tre som `main` i det gamle (så lenge det finnes), `apply-settings --check` ikke finner avvik
+Grønn når den første commiten i det nye repoet er den fra flyttingen, med samme tre som `main` i det gamle (så lenge det finnes; nye PR-er etter flyttingen er greit), `apply-settings --check` ikke finner avvik
 (også navnene på hemmelighetene), og siste Build og Infrastruktur på `main` er grønne, med jobben `deploy`.
 
 ## Hva følger med, og hva ikke

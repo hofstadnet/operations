@@ -246,7 +246,7 @@
         }
       },
       "variables": { "TOFU_ENABLED": "true" },
-      "secrets": [],
+      "secrets": ["SOURCE_TERMS"],
       "environments": {
         "tofu-plan": {
           "_about": "OpenTofu plan og drift. Bare main, uten godkjenning. Lesetokenet til Cloudflare, R2-tokenet som bare kan lese state, og verdiene infra trenger.",
@@ -257,6 +257,11 @@
           "reviewers": [{ "team": "maintainers" }],
           "prevent_self_review": false,
           "secrets": ["CLOUDFLARE_API_TOKEN", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
+        },
+        "flytting": {
+          "_about": "Arbeidsflyten Flytting (scripts/move-repo.mjs): kopierer hemmelighetene kryptert til et nytt repo. Krever godkjenning, fordi planen med nøklene kommer utenfra.",
+          "reviewers": [{ "team": "maintainers" }],
+          "prevent_self_review": false
         },
         "production": {
           "_about": "Publisering av Workeren med wrangler (jobben deploy i ci.yml). Bare main, uten godkjenning. Deploytokenet og verdiene Workeren trenger.",
@@ -301,9 +306,14 @@
           "prevent_self_review": false,
           "secrets": ["CLOUDFLARE_API_TOKEN", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
         },
+        "flytting": {
+          "_about": "Arbeidsflyten Flytting (scripts/move-repo.mjs): kopierer hemmelighetene kryptert til et nytt repo. Krever godkjenning, fordi planen med nøklene kommer utenfra.",
+          "reviewers": [{ "team": "maintainers" }],
+          "prevent_self_review": false
+        },
         "production": {
           "_about": "Publisering av Workeren med wrangler (jobben deploy i ci.yml). Bare main, uten godkjenning. Deploytokenet, lesetokenet som finner databasen og Access-appen, og verdiene Workeren trenger.",
-          "secrets": ["ALERT_TO", "ALLOWED_USERS", "CLOUDFLARE_API_TOKEN_READ", "CLOUDFLARE_DEPLOY_TOKEN", "FEED_KEYS", "OWNER_EMAIL", "USER_AGENT"]
+          "secrets": ["ALERT_FROM", "ALERT_TO", "ALLOWED_USERS", "CLOUDFLARE_API_TOKEN_READ", "CLOUDFLARE_DEPLOY_TOKEN", "FEED_KEYS", "OWNER_EMAIL", "USER_AGENT"]
         }
       }
     },

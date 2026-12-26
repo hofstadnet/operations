@@ -14,6 +14,7 @@ i [rebuild.md](rebuild.md).
 | Sertifikater | Cert Spotter (Certificate Transparency) | Offentlig API, ingen nøkkel. Fanger sertifikater fra alle utstedere, også utenfor Cloudflare |
 | Utløpsdatoer | `expiry.json` og `jq` i arbeidsflyten | Ingen kode fra repoet kjøres med skrivetilgang til saker utover å lese fila |
 | Kopi utenfor Cloudflare | S3 med egen signatur og kryptering for en offentlig nøkkel, i `offsite.mjs` | Jobben kan kryptere, men ikke lese eller slette kopien. Se [0003](decisions/0003-kopi-utenfor-cloudflare.md) |
+| Flytte et repo | `move-repo.mjs` lokalt, og Flytting i repoet som flyttes, krypterer hemmelighetene til nøklene i det nye | Ingen verdier i klartekst utenfor Actions, og ingenting å skrive inn på nytt. Se [0004](decisions/0004-flytte-repo-uten-historikk.md) |
 | Avhengigheter | Node uten pakker | Ingenting å oppdatere eller angripe utenom Actions |
 | Synlighet | Offentlig repo | Se [0001](decisions/0001-public-operations-repo.md) |
 
@@ -106,6 +107,7 @@ flowchart LR
 |---|---|---|
 | `scripts/github-state.mjs` | Lese GitHub, utvide `github.json` med standardverdier og maler, sammenligne | Bare det tokenet den får |
 | `scripts/apply-settings.mjs` | Plan, `--apply`, `--prune`, `--check`, `--manual`, `--validate` | Eierens token, lokalt |
+| `scripts/move-repo.mjs` | Plan, `--move`, `--verify`, `--rollback`, `--delete` ([move-repo.md](move-repo.md)) | Eierens token, lokalt, med `delete_repo` for de to siste |
 | `scripts/audit.mjs` | Avvikene som Markdown-tabell | Token fra HofstadNET Audit (lese) |
 | `scripts/certificate-check.mjs` | Uventede sertifikater som JSON-linjer | Ingen |
 | `.github/workflows/audit.yml` | `validate` på pull requests, `audit` hver mandag | `contents: read`, `issues: write` |

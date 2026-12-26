@@ -359,8 +359,8 @@
           "secrets": ["CLOUDFLARE_API_TOKEN", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
         },
         "production": {
-          "_about": "Publisering av Workeren (jobben deploy i worker.yml). Bare main, uten godkjenning, og bare etter jobben origin. Deploytokenet, lesetokenet som finner databasen og Access-appen, og e-postadressen til eieren.",
-          "secrets": ["CLOUDFLARE_API_TOKEN_READ", "CLOUDFLARE_DEPLOY_TOKEN", "OWNER_EMAIL"]
+          "_about": "Publisering av Workeren (jobben deploy i worker.yml). Bare main, uten godkjenning, og bare etter jobben origin. Deploytokenet, lesetokenet som finner databasen og Access-appen, e-postadressen til eieren, og tokenet som leser loggene til Workerne for Avansert (CF_ANALYTICS_TOKEN).",
+          "secrets": ["CF_ANALYTICS_TOKEN", "CLOUDFLARE_API_TOKEN_READ", "CLOUDFLARE_DEPLOY_TOKEN", "OWNER_EMAIL"]
         }
       },
       "pages": {
@@ -432,8 +432,8 @@
       "secrets": ["SOURCE_TERMS"],
       "environments": {
         "production": {
-          "_about": "Publisering av Workeren hofstadnet-airspace (jobben deploy i ci.yml). Bare main, uten godkjenning. Deploytokenet (Workers Scripts og D1) og nøkkelen til kilden.",
-          "secrets": ["CLOUDFLARE_DEPLOY_TOKEN", "SOURCE_KEY"]
+          "_about": "Publisering av Workeren hofstadnet-airspace (jobben deploy i ci.yml). Bare main, uten godkjenning. Deploytokenet (Workers Scripts og D1), nøkkelen til kilden og nøklene til NOTAM-kilden (test og drift).",
+          "secrets": ["CLOUDFLARE_DEPLOY_TOKEN", "NOTAM_KEY_PROD", "NOTAM_KEY_TEST", "SOURCE_KEY"]
         }
       }
     },

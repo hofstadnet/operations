@@ -37,6 +37,9 @@ function aesKey(shared, ephPub, recipientPub) {
 }
 
 /** Krypterer `data` for den offentlige nøkkelen. `name` er navnet fila får i målet. */
+/** Hvor mye større en kryptert fil er enn innholdet: merke, engangsnøkkel, iv og kontrollsum. */
+export const OVERHEAD = 4 + 32 + 12 + 16;
+
 export function encrypt(data, publicKey, name) {
   const recipientPub = raw(publicKey, PREFIX_PUB);
   const eph = generateKeyPairSync("x25519");

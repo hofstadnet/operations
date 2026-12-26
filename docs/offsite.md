@@ -76,17 +76,29 @@ $env:OFFSITE_PRIVATE_KEY = Read-Host "hn1priv"
 node scripts/offsite.mjs --restore flights/db/ D:\gjenoppretting
 ```
 
-Filene får de samme navnene som i R2-bøttene, under `<side>/`. Derfra går gjenopprettingen som i flights
+Filene får de samme navnene som i R2-bøttene, under `<side>/`. Til slutt avstemmes de mot hvert `manifest.json` som ble
+hentet (sporene og bildene, ukekopiene i Været og klubbdataene). Mangler en fil eller har feil størrelse, sier skriptet
+hvor mange og avslutter med feil: da er kopien ikke klar til bruk. Derfra går gjenopprettingen som i flights
 (`scripts/restore.mjs`, `docs/funksjoner.md`) og wx (`restore()` i `src/backup.js`). For en hel kopi av filene: velg
 den nyeste `flights/files/<dag>/` som har `manifest.json`.
 
 ## Når jobben feiler
 
-Saken «Kopien utenfor Cloudflare feilet» åpnes og lukkes av seg selv når kopieringen går igjen.
+Hver kjøring ender i én av tre tilstander:
+
+| Tilstand | Betyr | Saken |
+|---|---|---|
+| `complete` | Alt er kopiert, og hver del er kontrollert i målet (finnes, riktig størrelse) før merket ble skrevet | Lukkes |
+| `partial` | Tiden gikk ut. Resten tas neste natt, og ingen kopi er merket hel uten alle delene | Blir stående |
+| `failed` | En del mangler eller har feil størrelse i målet. Ukekopien eller kopien av filene merkes ikke hel, og neste kjøring prøver igjen | Åpnes |
+
+Saken «Kopien utenfor Cloudflare feilet» åpnes ved `failed` og lukkes av seg selv først når en kjøring er `complete`.
+Steget kjører i `bash` med `pipefail`, så en feil i kopieringen ikke skjules av `tee`.
 
 | Feil | Hva |
 |---|---|
 | `LIST mot flights-backup: HTTP 403` | R2-tokenet er utløpt eller mangler tilgang til bøtta |
 | `PUT mot <bøtta>: HTTP 401` eller `403` | Nøkkelen hos leverandøren er slettet eller mangler `writeFiles` |
 | `PUT … HTTP 400 InvalidRequest` | Bøtta krever noe nytt for låste filer. Sjekk dokumentasjonen til leverandøren |
-| Tiden gikk ut | Ikke en feil: resten tas neste natt, og en hel kopi av filene skrives først når alt er med |
+| Tiden gikk ut | Ikke en feil (`partial`): resten tas neste natt, og en hel kopi skrives først når alt er med |
+| `… filer mangler i målet, kopien er ikke merket hel` | En del ble slettet i kilden underveis eller kom ikke fram. Neste kjøring prøver igjen |

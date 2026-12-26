@@ -4,7 +4,8 @@ name: Kopi utenfor Cloudflare
 # (scripts/offsite.mjs, offsite.json, docs/offsite.md, beslutning 0003). Tokenet mot R2 kan bare lese de to bøttene, og
 # nøkkelen hos leverandøren kan bare liste og skrive: jobben kan verken lese, endre eller slette kopiene der. Filene
 # krypteres for eierens offentlige nøkkel før de sendes. Loggen har bare antall og størrelser.
-# Hoppes over til variabelen OFFSITE_ENABLED er satt til true. Feiler kopieringen, holdes én sak åpen til den går igjen.
+# Hoppes over til variabelen OFFSITE_ENABLED er satt til true. Feiler kopieringen, holdes én sak åpen til en kjøring
+# blir hel (state=complete). En kjøring der tiden gikk ut (partial), lukker ikke saken.
 
 on:
   schedule:
@@ -25,11 +26,16 @@ jobs:
     environment: offsite
     permissions:
       contents: read
+    outputs:
+      state: ${{ steps.copy.outputs.state }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Kopier
+        id: copy
+        # bash gir -eo pipefail, så en feil i kopieringen ikke skjules av tee
+        shell: bash
         env:
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -50,12 +56,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RESULT: ${{ needs.offsite.result }}
+          STATE: ${{ needs.offsite.outputs.state }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title="Kopien utenfor Cloudflare feilet"
           n=$(gh issue list --state open --search "in:title \"$title\"" --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
           if [ "$RESULT" = success ]; then
-            [ -n "$n" ] && gh issue close "$n" --comment "Kopieringen går igjen: $RUN_URL"
+            if [ "$STATE" = complete ] && [ -n "$n" ]; then gh issue close "$n" --comment "Kopieringen går igjen, og alt er kopiert: $RUN_URL"; fi
             exit 0
           fi
           if [ -n "$n" ]; then gh issue comment "$n" --body "Feilet igjen: $RUN_URL"

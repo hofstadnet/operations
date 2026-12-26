@@ -8,6 +8,7 @@
 //   node scripts/move-repo.mjs wx --delete                          sletter det gamle, når kontrollen er grønn
 //   --backup <mappe>                                                kopiene og tilstanden (standard ../flytting)
 //   --allow-open                                                    med --delete: slett selv om noe er åpent
+//   --allow-missing                                                 med --move: kopier selv om hemmeligheter mangler
 //
 // Flyttingen kan kjøres på nytt: hvert steg ser hva som alt er gjort, og stopper ved første feil. Det gamle repoet får
 // navnet <navn>-gammel og beholder alt til --delete. Før det tas en full kopi (git clone --mirror, med alle PR-ene)
@@ -30,6 +31,20 @@ export const COMMIT_MESSAGE = "Første versjon i nytt repo\n\nHistorikken før d
 const SKIP_FILES = new Set(["package-lock.json"]);
 
 // --- Rene hjelpere (testes i move-repo.test.mjs) ---------------------------------------------------------------
+
+/**
+ * Teksten i ordlista. PowerShell 5.1 skriver UTF-16 med `>` og Out-File, så BOM-en avgjør tegnsettet. Ord med
+ * kontrolltegn betyr feil tegnsett, og stopper, så sjekken ikke blir tom uten at noen ser det.
+ */
+export function decodeTerms(buf) {
+  let text;
+  if (buf[0] === 0xff && buf[1] === 0xfe) text = new TextDecoder("utf-16le").decode(buf.subarray(2));
+  else if (buf[0] === 0xfe && buf[1] === 0xff) text = new TextDecoder("utf-16be").decode(buf.subarray(2));
+  else text = new TextDecoder("utf-8", { fatal: true }).decode(buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf ? buf.subarray(3) : buf);
+  text = text.replace(/\r\n?/g, "\n");
+  if (/[\u0000-\u0008\u000b-\u001f\u007f]/.test(text)) throw new Error("ordlista har kontrolltegn: lagre den som UTF-8 (Set-Content -Encoding UTF8)");
+  return text;
+}
 
 /** Ordlista slik check-sources leser den: én per linje eller kommadelt, minst to tegn, # er kommentar. */
 export function parseTerms(text) {
@@ -63,37 +78,25 @@ export function knownSecrets(config, name) {
 }
 
 /**
- * Planen til arbeidsflyten Flytting: de offentlige nøklene i det nye repoet og navnene hvert miljø skal ha.
- * `oldEnvSecrets` er navnene i det gamle repoet per miljø. Mangler ett navn i et miljø der det gamle har navn som ikke
- * står i github.json, samles de i det (bundle). Repohemmelighetene hentes fra det første miljøet.
+ * Planen til arbeidsflyten Flytting: den offentlige nøkkelen og navnene for hvert miljø med hemmeligheter i
+ * github.json. `missing` er navnene det gamle repoet ikke har (de må legges inn der først, eller hoppes over), og
+ * `manual` repohemmelighetene som ikke kopieres (SOURCE_TERMS legges inn fra ordlista).
  */
-export function buildPlan({ config, name, envKeys, repoKey, oldEnvSecrets, oldRepoSecrets }) {
+export function buildPlan({ config, name, envKeys, oldEnvSecrets, oldRepoSecrets = [] }) {
   const r = expandRepo(config, name);
-  const known = knownSecrets(config, name);
-  const envs = {}, order = [], notes = [];
+  const envs = {}, order = [], missing = [];
+  const org = config.org?.secrets || [];
   for (const [env, e] of Object.entries(r.environments || {})) {
     if (!(e.secrets || []).length) continue;
     const key = envKeys[env];
     if (!key) throw new Error(`mangler nøkkelen til miljøet ${env} i det nye repoet`);
-    const have = new Set([...(oldEnvSecrets[env] || []), ...(oldRepoSecrets || []), ...(config.org?.secrets || [])]);
-    const missing = e.secrets.filter((s) => !have.has(s));
-    const extra = (oldEnvSecrets[env] || []).filter((s) => !known.includes(s));
-    const plan = { key_id: key.key_id, key: key.key, names: [...e.secrets] };
-    if (missing.length === 1 && extra.length) {
-      plan.bundle = missing[0];
-      notes.push(`${env}: ${missing[0]} lages av ${extra.length} hemmeligheter som ikke står i github.json`);
-    } else if (missing.length) {
-      notes.push(`${env}: finnes ikke i det gamle repoet: ${missing.join(", ")}`);
-    }
-    envs[env] = plan;
+    const have = new Set([...(oldEnvSecrets[env] || []), ...oldRepoSecrets, ...org]);
+    for (const s of e.secrets) if (!have.has(s)) missing.push({ env, name: s });
+    envs[env] = { key_id: key.key_id, key: key.key, names: [...e.secrets] };
     order.push(env);
   }
-  const plan = { target: `${config.org.login}/${name}`, known, envs, order };
-  if ((r.secrets || []).length) {
-    if (!order.length) throw new Error("repohemmeligheter uten miljø å hente dem fra");
-    plan.repo = { from: order[0], key_id: repoKey.key_id, key: repoKey.key, names: [...r.secrets] };
-  }
-  return { plan, notes };
+  const manual = (r.secrets || []).filter((s) => s !== "SOURCE_TERMS");
+  return { plan: { target: `${config.org.login}/${name}`, order, envs }, missing, manual };
 }
 
 /** Det som må på plass før det gamle repoet kan slettes. Tom liste betyr at det kan slettes. */
@@ -224,7 +227,9 @@ async function backup(gh, org, name, from, dir) {
   else git("--git-dir", mirror, "remote", "set-url", "origin", url), git("--git-dir", mirror, "fetch", "--prune", "--quiet", "origin");
   git("--git-dir", mirror, "bundle", "create", join(dir, `${name}.bundle`), "--all");
   const issues = await gh.api.getAll(`/repos/${org}/${from}/issues?state=all`);
-  writeFileSync(join(dir, `${name}.issues.json`), JSON.stringify(issues, null, 1));
+  const comments = await gh.api.getAll(`/repos/${org}/${from}/issues/comments`);
+  const reviewComments = await gh.api.getAll(`/repos/${org}/${from}/pulls/comments`);
+  writeFileSync(join(dir, `${name}.issues.json`), JSON.stringify({ issues, comments, reviewComments }, null, 1));
   return mirror;
 }
 
@@ -327,11 +332,12 @@ async function move(ctx, name) {
   const wfs = (await gh.call("GET", `/repos/${oldFull}/actions/workflows?per_page=100`)).workflows;
   const disabled = new Set(state.disabled || []);
   for (const w of wfs) {
-    if (w.path.endsWith(`/${MOVE_WORKFLOW}`) || w.state !== "active") continue;
+    // Dynamiske (CodeQL, Dependabot) styres av GitHub, ikke av en fil
+    if (w.path.endsWith(`/${MOVE_WORKFLOW}`) || w.path.startsWith("dynamic/") || w.state !== "active") continue;
     await gh.call("PUT", `/repos/${oldFull}/actions/workflows/${w.id}/disable`);
     disabled.add(w.id);
+    writeState(dir, name, { disabled: [...disabled] }); // etter hver, så --rollback slår på alle som ble stoppet
   }
-  writeState(dir, name, { disabled: [...disabled] });
   step(`arbeidsflytene i ${oldName} er stoppet (${disabled.size})`);
 
   if (st === "omdøpt") {
@@ -380,25 +386,27 @@ async function templateFiles(gh, org) {
 }
 
 async function copySecrets(ctx, name) {
-  const { gh, org, config, termsText } = ctx;
+  const { gh, org, config, termsText, allowMissing } = ctx;
   const full = `${org}/${name}`, oldFull = `${org}/${name}${OLD_SUFFIX}`;
   const want = expandRepo(config, name);
   const envNames = Object.entries(want.environments || {}).filter(([, e]) => (e.secrets || []).length).map(([n]) => n);
   const have = {};
   for (const env of envNames) have[env] = await gh.secretNames(`/repos/${full}/environments/${encodeURIComponent(env)}/secrets`);
-  have.repo = await gh.secretNames(`/repos/${full}/actions/secrets`);
-  const done = envNames.every((env) => want.environments[env].secrets.every((s) => have[env].includes(s)))
-    && (want.secrets || []).every((s) => have.repo.includes(s) || (s === "SOURCE_TERMS" && termsText));
+  const done = envNames.every((env) => want.environments[env].secrets.every((s) => have[env].includes(s)));
   if (!done) {
     console.log("- kopierer hemmelighetene kryptert fra det gamle repoet (arbeidsflyten Flytting)");
-    const envKeys = {};
-    for (const env of envNames) envKeys[env] = await gh.call("GET", `/repos/${full}/environments/${encodeURIComponent(env)}/secrets/public-key`);
-    const repoKey = await gh.call("GET", `/repos/${full}/actions/secrets/public-key`);
-    const oldEnvSecrets = {};
-    for (const env of envNames) oldEnvSecrets[env] = await gh.secretNames(`/repos/${oldFull}/environments/${encodeURIComponent(env)}/secrets`);
+    const envKeys = {}, oldEnvSecrets = {};
+    for (const env of envNames) {
+      envKeys[env] = await gh.call("GET", `/repos/${full}/environments/${encodeURIComponent(env)}/secrets/public-key`);
+      oldEnvSecrets[env] = await gh.secretNames(`/repos/${oldFull}/environments/${encodeURIComponent(env)}/secrets`);
+    }
     const oldRepoSecrets = await gh.secretNames(`/repos/${oldFull}/actions/secrets`);
-    const { plan, notes } = buildPlan({ config, name, envKeys, repoKey, oldEnvSecrets, oldRepoSecrets });
-    for (const n of notes) console.log(`  ${n}`);
+    const { plan, missing, manual } = buildPlan({ config, name, envKeys, oldEnvSecrets, oldRepoSecrets });
+    if (missing.length && !allowMissing) {
+      throw new Error(`det gamle repoet mangler hemmeligheter fra github.json. Legg dem inn der, eller kjør med --allow-missing:\n  `
+        + missing.map((m) => `gh secret set ${m.name} --repo ${oldFull} --env ${m.env}`).join("\n  "));
+    }
+    for (const m of manual) console.log(`  ${m} er en repohemmelighet og kopieres ikke: gh secret set ${m} --repo ${full}`);
     const id = await dispatch(gh, oldFull, MOVE_WORKFLOW, { plan: JSON.stringify(plan) });
     const run = await waitRun(gh, oldFull, id, [MOVE_ENV, ...plan.order]);
     if (run.conclusion !== "success") throw new Error(`Flytting feilet: ${run_url(oldFull, id)}`);
@@ -408,9 +416,9 @@ async function copySecrets(ctx, name) {
       let n = 0;
       for (const d of readdirSync(tmp)) {
         for (const s of JSON.parse(readFileSync(join(tmp, d, "sealed.json"), "utf8"))) {
-          const path = s.scope === "repo" ? `/repos/${full}/actions/secrets/${s.name}`
-            : `/repos/${full}/environments/${encodeURIComponent(s.scope.slice(4))}/secrets/${s.name}`;
-          await gh.call("PUT", path, { encrypted_value: s.encrypted_value, key_id: s.key_id });
+          if (!plan.envs[s.env]?.names.includes(s.name)) continue;
+          await gh.call("PUT", `/repos/${full}/environments/${encodeURIComponent(s.env)}/secrets/${s.name}`,
+            { encrypted_value: s.encrypted_value, key_id: s.key_id });
           n++;
         }
       }
@@ -440,7 +448,9 @@ async function verify(ctx, name) {
   const state = readState(dir, name);
   const head = await gh.call("GET", `/repos/${full}/commits/main`);
   ok(await gh.commitCount(org, name) === 1, "main har én commit");
-  ok(!state.tree || head.commit.tree.sha === state.tree, "innholdet er det samme som i main i det gamle");
+  const oldRepo = await gh.repo(org, name + OLD_SUFFIX);
+  const oldTree = oldRepo ? (await gh.call("GET", `/repos/${org}/${oldRepo.name}/commits/main`)).commit.tree.sha : state.tree;
+  ok(!!oldTree && head.commit.tree.sha === oldTree, "innholdet er det samme som i main i det gamle");
   const left = repoChanges(diff(ctx.config, await readLive(gh.api, ctx.config, { repos: [name] })), name);
   ok(left.length === 0, "innstillingene og hemmelighetene følger github.json");
   for (const c of left) console.log(`      ${c.where}: ${[].concat(c.what).join("; ")}`);
@@ -527,13 +537,13 @@ async function main(argv) {
   const dir = resolve(opt("--backup") || "../flytting");
   mkdirSync(dir, { recursive: true });
   const termsFile = opt("--terms");
-  const termsText = termsFile ? readFileSync(termsFile, "utf8") : "";
+  const termsText = termsFile ? decodeTerms(readFileSync(termsFile)) : "";
   const terms = parseTerms(termsText);
   if ((flag("--move") || !argv.some((a) => ["--verify", "--rollback", "--delete"].includes(a))) && !terms.length) {
     console.error("--terms <fil> mangler eller er tom: ordlista trengs for å sjekke innholdet før det legges i det nye repoet.");
     return 2;
   }
-  const ctx = { gh: makeGh(token), org: config.org.login, config, dir, terms, termsText };
+  const ctx = { gh: makeGh(token), org: config.org.login, config, dir, terms, termsText, allowMissing: flag("--allow-missing") };
   let code = 0;
   for (const name of names) {
     let c;

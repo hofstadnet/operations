@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { badNames, buildPlan, deleteBlockers, isMoveCreated, knownSecrets, parseTerms, repoChanges, stage, termHits } from "./move-repo.mjs";
+import { badNames, buildPlan, decodeTerms, deleteBlockers, isMoveCreated, knownSecrets, parseTerms, repoChanges, stage, termHits } from "./move-repo.mjs";
 
 const config = {
   org: { login: "eksempel", secrets: ["ORG_S"] },
@@ -50,32 +50,41 @@ test("kjente navn tar med organisasjonen, repoet og alle miljøene", () => {
   assert.deepEqual(knownSecrets(config, "app"), ["BUNDLE", "DEPLOY", "ORG_S", "OWNER", "READ", "TERMS"]);
 });
 
-test("planen samler ukjente navn i det ene som mangler, og hopper over miljøer uten hemmeligheter", () => {
-  const { plan, notes } = buildPlan({
-    config, name: "app", envKeys: { production: key("p"), plan: key("q") }, repoKey: key("r"),
-    oldEnvSecrets: { production: ["DEPLOY", "OWNER", "X1", "X2"], plan: ["READ"] }, oldRepoSecrets: [],
+test("planen har nøkkelen og navnene per miljø, hopper over miljøer uten hemmeligheter, og melder det som mangler", () => {
+  const { plan, missing, manual } = buildPlan({
+    config, name: "app", envKeys: { production: key("p"), plan: key("q") },
+    oldEnvSecrets: { production: ["DEPLOY", "OWNER", "X1"], plan: ["READ"] }, oldRepoSecrets: [],
   });
   assert.deepEqual(plan.order, ["production", "plan"]);
-  assert.equal(plan.envs.production.bundle, "BUNDLE");
-  assert.equal(plan.envs.plan.bundle, undefined);
+  assert.deepEqual(plan.envs.production, { key_id: "p", key: "AAAA", names: ["DEPLOY", "BUNDLE", "OWNER"] });
   assert.equal(plan.envs.flytting, undefined);
-  assert.deepEqual(plan.repo, { from: "production", key_id: "r", key: "AAAA", names: ["TERMS"] });
   assert.equal(plan.target, "eksempel/app");
-  assert.equal(notes.length, 1);
-  assert.doesNotMatch(notes[0], /X1|X2/);
+  assert.deepEqual(missing, [{ env: "production", name: "BUNDLE" }]);
+  assert.deepEqual(manual, ["TERMS"]);
+  assert.doesNotMatch(JSON.stringify(plan), /X1/);
 });
 
-test("planen samler ikke når flere mangler", () => {
-  const { plan, notes } = buildPlan({
-    config, name: "app", envKeys: { production: key("p"), plan: key("q") }, repoKey: key("r"),
-    oldEnvSecrets: { production: ["X1"], plan: ["READ"] }, oldRepoSecrets: [],
+test("hemmeligheter på repo- eller organisasjonsnivå i det gamle regnes som der", () => {
+  const { missing } = buildPlan({
+    config, name: "app", envKeys: { production: key("p"), plan: key("q") },
+    oldEnvSecrets: { production: ["DEPLOY", "OWNER"], plan: [] }, oldRepoSecrets: ["BUNDLE", "READ"],
   });
-  assert.equal(plan.envs.production.bundle, undefined);
-  assert.match(notes[0], /DEPLOY, BUNDLE, OWNER/);
+  assert.deepEqual(missing, []);
 });
 
 test("planen stopper uten nøkkel til et miljø", () => {
-  assert.throws(() => buildPlan({ config, name: "app", envKeys: {}, repoKey: key("r"), oldEnvSecrets: {}, oldRepoSecrets: [] }));
+  assert.throws(() => buildPlan({ config, name: "app", envKeys: {}, oldEnvSecrets: {} }));
+});
+
+test("ordlista leses som UTF-8, UTF-8 med BOM og UTF-16 fra PowerShell, og stopper ved feil tegnsett", () => {
+  const text = "en\r\nto, tre\n";
+  assert.deepEqual(parseTerms(decodeTerms(Buffer.from(text))), ["en", "to", "tre"]);
+  assert.deepEqual(parseTerms(decodeTerms(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(text)]))), ["en", "to", "tre"]);
+  assert.deepEqual(parseTerms(decodeTerms(Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]))), ["en", "to", "tre"]);
+  const be = Buffer.from(text, "utf16le").swap16();
+  assert.deepEqual(parseTerms(decodeTerms(Buffer.concat([Buffer.from([0xfe, 0xff]), be]))), ["en", "to", "tre"]);
+  assert.throws(() => decodeTerms(Buffer.from(text, "utf16le")));
+  assert.throws(() => decodeTerms(Buffer.from([0x61, 0xff, 0x62])));
 });
 
 test("slettingen krever grønn kontroll, kopi og ingenting åpent", () => {

@@ -15,8 +15,9 @@ node scripts/move-repo.mjs wx flights --verify                    # kontrollen i
 node scripts/move-repo.mjs wx flights --delete                    # sletter de gamle, se under
 ```
 
-`--terms` er ordlista med navn som ikke skal stå i repoet (samme som hemmeligheten `SOURCE_TERMS`). Ordene og
-hemmelighetene skrives aldri ut. Kopiene og tilstanden legges i `--backup` (standard `../flytting`, ved siden av
+`--terms` er ordlista med navn som ikke skal stå i repoet (samme som hemmeligheten `SOURCE_TERMS`), én per linje
+eller kommadelt. Lagre den som UTF-8 (`Set-Content -Encoding UTF8`): skriptet leser også UTF-16 fra `>` i Windows
+PowerShell, men stopper ved annet. Ordene og hemmelighetene skrives aldri ut. Kopiene og tilstanden legges i `--backup` (standard `../flytting`, ved siden av
 operations). Skriptet kan kjøres på nytt: hvert steg ser hva som alt er gjort, og det stopper ved første feil.
 
 ## Hva `--move` gjør
@@ -24,7 +25,8 @@ operations). Skriptet kan kjøres på nytt: hvert steg ser hva som alt er gjort,
 1. Stopper hvis det gamle repoet har åpne pull requests, mangler Flytting på `main`, eller hvis et ord fra ordlista
    står i filene i `main` (også filnavn). Lockfila `package-lock.json` sjekkes ikke, som i `check-sources`.
 2. `apply-settings --repo <navn> --apply`, så miljøet `flytting` finnes i det gamle.
-3. Tar en full kopi: `git clone --mirror` (alle grener og PR-er), en `git bundle` og alle saker og PR-er som JSON.
+3. Tar en full kopi: `git clone --mirror` (alle grener og PR-er), en `git bundle`, og alle saker og PR-er med
+   kommentarer og kommentarer i koden som JSON. Vurderinger (godkjent, endringer ønsket) og Actions-logger er ikke med.
 4. Gir det gamle navnet `<navn>-gammel` og stopper arbeidsflytene der, unntatt Flytting, så ingenting publiseres
    eller varsles to ganger. Hvilke som ble stoppet, står i tilstandsfila.
 5. Lager det nye repoet fra `repo-template`, med synligheten i `github.json`, stopper Actions der og pusher én commit
@@ -32,10 +34,11 @@ operations). Skriptet kan kjøres på nytt: hvert steg ser hva som alt er gjort,
 6. `apply-settings --repo <navn> --apply`: innstillinger, regelsett, miljøer, variabler og sikkerhetsoppsett.
    Actions slås på igjen her.
 7. Hemmelighetene: skriptet henter de offentlige nøklene til miljøene i det nye repoet og starter Flytting i det
-   gamle. Hver jobb der krypterer hemmelighetene i ett miljø med nøkkelen (sealed box, som `gh secret set`), og
-   skriptet legger de krypterte verdiene inn i det nye og sletter artefakten. Klartekst forlater aldri Actions.
-   Mangler ett navn fra `github.json` i et miljø, og det gamle har navn som ikke står der, samles de i det ene som
-   JSON (slik `FEED_KEYS` i wx ble laget av nøklene til kildene). `SOURCE_TERMS` legges inn fra `--terms`.
+   gamle. Én jobb per miljø får bare hemmelighetene som står for miljøet i `github.json` (listet i
+   `flytting.yml`, og holdes like), krypterer dem med nøkkelen (sealed box, som `gh secret set`), og skriptet
+   legger de krypterte verdiene inn i det nye og sletter artefakten. Klartekst forlater aldri Actions. Mangler det
+   gamle et navn fra `github.json`, stopper skriptet med `gh secret set`-kommandoen for det gamle repoet (eller
+   `--allow-missing`). `SOURCE_TERMS` legges inn fra `--terms`.
 8. Starter Infrastruktur og Build på `main` i det nye. Vil infra endre noe, venter kjøringen på godkjenning i miljøet
    `cloudflare`, og kontrollen er rød til planen er lest.
 9. Kontrollen (samme som `--verify`).
@@ -44,7 +47,7 @@ Godkjenningene i `flytting` og `cloudflare` (for Flytting) gjør skriptet selv m
 
 ## Kontrollen
 
-Grønn når det nye repoet har én commit med samme tre som det gamle, `apply-settings --check` ikke finner avvik
+Grønn når det nye repoet har én commit med samme tre som `main` i det gamle (så lenge det finnes), `apply-settings --check` ikke finner avvik
 (også navnene på hemmelighetene), og siste Build og Infrastruktur på `main` er grønne, med jobben `deploy`.
 
 ## Hva følger med, og hva ikke
@@ -56,6 +59,9 @@ Grønn når det nye repoet har én commit med samme tre som det gamle, `apply-se
 | Lages på nytt | Miljøer, regelsett, variabler og sikkerhetsoppsett (`github.json`), hemmelighetene (kopiert) |
 | Følger ikke med | Commits før flyttingen, pull requests, saker, grener, Actions-historikk, utgivelser og varsler. De ligger i kopien |
 | For hånd | Prosjekter og verktøy utenfor GitHub som kobler til repoet etter id, ikke navn, må kanskje kobles til på nytt |
+
+Numrene på pull requests og saker starter på 1 igjen i det nye repoet, så «PR 113» i notater og
+beslutningsnotater fra før peker på det gamle (kopien). Skriv repo og dato når det er tvetydig.
 
 Lokale kloner peker på samme adresse, men historikken er ny: klon på nytt, eller `git fetch` og
 `git reset --hard origin/main` i en ren klon. Grener fra før flyttingen kan ikke slås sammen i det nye.

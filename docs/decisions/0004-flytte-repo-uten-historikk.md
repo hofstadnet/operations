@@ -19,6 +19,6 @@ lokalt.
 ## Konsekvenser
 
 - Pull requests, saker og Actions-historikk før flyttingen finnes bare i kopien.
-- Flytting er en arbeidsflyt som kan lese alle hemmelighetene i repoet. Den krever godkjenning i miljøet `flytting`,
-  krypterer bare til nøkler i planen og skriver aldri ut verdier eller ukjente navn.
+- Flytting er en arbeidsflyt som leser hemmelighetene i hvert miljø, navn for navn som i `github.json`. Den krever
+  godkjenning i miljøet `flytting`, krypterer bare til nøklene i planen og skriver aldri ut verdier.
 - Andre tråder og kloner må starte fra den nye `main`.

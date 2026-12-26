@@ -497,10 +497,14 @@ async function verify(ctx, name) {
   if (!repo) return 1;
   const state = readState(dir, name);
   const head = await gh.call("GET", `/repos/${full}/commits/main`);
-  ok(await gh.commitCount(org, name) === 1, "main har én commit");
+  // Nye PR-er etter flyttingen er greit: det som sjekkes, er den første commiten, som flyttingen laget.
+  const commits = await gh.api.getAll(`/repos/${full}/commits?sha=main`);
+  const count = commits.length, root = commits[count - 1];
+  ok(!!root && root.parents.length === 0 && root.commit.message === COMMIT_MESSAGE,
+    count === 1 ? "main har én commit" : `den første commiten er fra flyttingen (${count - 1} nye etter den)`);
   const oldRepo = await gh.repo(org, name + OLD_SUFFIX);
   const oldTree = oldRepo ? (await gh.call("GET", `/repos/${org}/${oldRepo.name}/commits/main`)).commit.tree.sha : state.tree;
-  ok(!!oldTree && head.commit.tree.sha === oldTree, "innholdet er det samme som i main i det gamle");
+  ok(!!oldTree && root?.commit.tree.sha === oldTree, "innholdet er det samme som i main i det gamle");
   const left = repoChanges(diff(ctx.config, await readLive(gh.api, ctx.config, { repos: [name] })), name);
   ok(left.length === 0, "innstillingene og hemmelighetene følger github.json");
   for (const c of left) console.log(`      ${c.where}: ${[].concat(c.what).join("; ")}`);

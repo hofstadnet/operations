@@ -1,7 +1,7 @@
 {
-  "$comment": "Kopien av sikkerhetskopiene utenfor Cloudflare (scripts/offsite.mjs, docs/offsite.md, beslutning 0003). Bare adresser, bøttenavn og den offentlige nøkkelen, aldri hemmeligheter. target og public_key er null til eieren har laget bøtta og nøkkelparet; da hopper jobben over (variabelen OFFSITE_ENABLED).",
-  "target": { "endpoint": null, "region": null, "bucket": null },
-  "public_key": null,
+  "$comment": "Kopien av sikkerhetskopiene utenfor Cloudflare (scripts/offsite.mjs, docs/offsite.md, beslutning 0003). Bare adresser, bøttenavn og den offentlige nøkkelen, aldri hemmeligheter. Målet er Backblaze B2 i EU Central (Amsterdam), valgt av eieren i desember 2026. Byttes leverandør, endres target og nøkkelen i miljøet offsite.",
+  "target": { "endpoint": "https://s3.eu-central-003.backblazeb2.com", "region": "eu-central-003", "bucket": "hofstadnet-offsite" },
+  "public_key": "hn1pub:qOeCXeA0RQiMmJfuJ34P1V5mAWXe56QjSiVq4LJNHjU",
   "keep_days": 40,
   "max_minutes": 300,
   "sources": [

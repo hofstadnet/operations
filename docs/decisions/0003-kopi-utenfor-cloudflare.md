@@ -17,7 +17,8 @@ bestemte eieren at kopien skal ligge eksternt, hos en annen leverandør.
 - Tokenet mot R2 kan bare lese de to bøttene. Nøkkelen hos leverandøren kan bare liste og skrive.
 - Bøtta låser hver fil i 30 dager i samsvarsmodus og sletter den etter 40. Filene (spor og bilder) kopieres helt på nytt
   hver 28. dag, så den nyeste hele kopien alltid er låst. Dagskopiene og ukekopiene kopieres når de er hele.
-- Leverandøren velges av eieren. Anbefalt er Backblaze B2 i EU-regionen: billig for så lite data, og med objektlås. Skriptet bruker vanlig S3 (Signature V4), så leverandøren
+- Leverandøren er Backblaze B2 i EU-regionen (Amsterdam), valgt av eieren «enn så lenge»: billig for så lite data, og
+  med objektlås. Kontoen er egen for hofstadnet, med en e-postadresse som ikke går gjennom Cloudflare. Skriptet bruker vanlig S3 (Signature V4), så leverandøren
   kan byttes ved å endre `target` i `offsite.json`.
 
 ## Alternativer

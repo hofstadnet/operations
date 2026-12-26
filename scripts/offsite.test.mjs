@@ -32,7 +32,10 @@ const config = (keys, over = {}) => ({
 
 test("offsite.json er gyldig", () => {
   assert.deepEqual(validateConfig(real), []);
-  assert.deepEqual(ready(real, {}).slice(0, 4), ["target.endpoint", "target.region", "target.bucket", "public_key"], "uten mål og nøkkel er jobben ikke klar");
+  assert.deepEqual(ready(real, {}), ["R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "OFFSITE_ACCESS_KEY_ID", "OFFSITE_SECRET_ACCESS_KEY"], "uten hemmelighetene er jobben ikke klar");
+  const empty = { ...real, target: { endpoint: null, region: null, bucket: null }, public_key: null };
+  assert.deepEqual(validateConfig(empty), []);
+  assert.deepEqual(ready(empty, {}).slice(0, 4), ["target.endpoint", "target.region", "target.bucket", "public_key"], "uten mål og nøkkel er jobben ikke klar");
 });
 
 test("ugyldig oppsett gir feil", () => {

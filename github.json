@@ -411,6 +411,32 @@
         "description": "Standardfiler for hofstadnet"
       }
     },
+    "airspace": {
+      "visibility": "public",
+      "settings": {
+        "description": "Den felles luftromstjenesten for hofstad.net: henter luftrommet én gang i døgnet og gir det til Flylogg og Været. Kildene ligger i databasen, ikke i koden"
+      },
+      "rulesets": {
+        "Main protection": {
+          "extends": "main",
+          "rules": {
+            "required_status_checks": {
+              "required_status_checks": ["build", "dependency-review", "workflow-security"]
+            }
+          }
+        }
+      },
+      "variables": {
+        "CLOUDFLARE_ACCOUNT_ID": "b055719a9337c9d844c7b41ee78fcad9"
+      },
+      "secrets": ["SOURCE_TERMS"],
+      "environments": {
+        "production": {
+          "_about": "Publisering av Workeren hofstadnet-airspace (jobben deploy i ci.yml). Bare main, uten godkjenning. Deploytokenet (Workers Scripts og D1) og nøkkelen til kilden.",
+          "secrets": ["CLOUDFLARE_DEPLOY_TOKEN", "SOURCE_KEY"]
+        }
+      }
+    },
     "operations": {
       "visibility": "public",
       "settings": {

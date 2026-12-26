@@ -21,6 +21,11 @@
       "name": "RPC StatusIngest",
       "owner": "hofstadnet/status:worker/contracts/rpc/StatusIngest.json",
       "copies": ["hofstadnet/flights:contracts/rpc/StatusIngest.json", "hofstadnet/wx:schema/rpc/StatusIngest.json"]
+    },
+    {
+      "name": "RPC AirspaceApi",
+      "owner": "hofstadnet/airspace:contracts/rpc/AirspaceApi.json",
+      "copies": ["hofstadnet/flights:contracts/rpc/AirspaceApi.json", "hofstadnet/wx:schema/rpc/AirspaceApi.json"]
     }
   ],
   "smoke": {

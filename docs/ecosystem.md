@@ -11,6 +11,7 @@ i hvert repo. Gjenoppbyggingen står i [rebuild.md](rebuild.md).
 | flights.hofstad.net (Flylogg) | flights | Flyloggen: turer, spor, klubbdata, tilgangslista | Worker `flights` | D1 `flights` og `flights-ext`, R2 `flights-tracks` og `flights-backup` |
 | wx.hofstad.net (Været) | wx | Værmålinger, kart, API og MCP | Worker `wx` | D1 `wx`, R2 `wx-raw` og `wx-backup` |
 | (ingen adresse) | wx, mappa `fc/` | Varslene fra værmodellene og treffsikkerheten | Worker `wx-fc` | D1 `wx-fc` |
+| (ingen adresse) | airspace | Det felles luftrommet for Flylogg og Været, hentet én gang i døgnet | Worker `hofstadnet-airspace` | D1 `hofstadnet-airspace` |
 | status.hofstad.net (Status) | status, mappa `worker/` | Den felles statussiden, med «Avansert» for eieren | Worker `hofstadnet-status` | D1 `hofstadnet-status` |
 | hofstadnet.github.io/status/ | status | Reservesiden (Upptime), som virker uten Cloudflare | GitHub Pages | Historikken i repoet |
 
@@ -32,6 +33,8 @@ flowchart LR
   wx -->|"FlightsAccess"| flights
   wx -->|"FcApi"| fc["wx-fc"]
   fc -->|"WxApi"| wx
+  flights -->|"AirspaceApi"| airspace["hofstadnet-airspace"]
+  wx -->|"AirspaceApi"| airspace
   flights -->|"StatusIngest hvert 5. min"| status
   wx -->|"StatusIngest hvert 5. min"| status
   upptime["Upptime i GitHub Actions"] -->|"sjekker utenfra"| web
@@ -62,6 +65,7 @@ tar imot, før det kommer i drift.
 | RPC `FlightsAccess` | flights, `contracts/rpc/FlightsAccess.json` | wx `schema/rpc/` | Som over |
 | RPC `StatusIngest` | status, `worker/contracts/rpc/StatusIngest.json` | flights, wx | Som over |
 | RPC `FcApi` | wx, `schema/rpc/FcApi.json` | (bare i wx) | Som over |
+| RPC `AirspaceApi` | airspace, `contracts/rpc/AirspaceApi.json` | flights `contracts/rpc/`, wx `schema/rpc/` | Som over |
 
 Endres en kontrakt, endres den hos eieren først, og kopiene i de andre repoene i egne pull requests. «Samspill» i dette
 repoet (`crosscheck.json`) sjekker hver time at kopiene er like eieren (`$comment` teller ikke), og utenfra, uten

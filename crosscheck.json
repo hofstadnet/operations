@@ -30,7 +30,7 @@
     {
       "name": "RPC AccountApi",
       "owner": "hofstadnet/account:contracts/rpc/AccountApi.json",
-      "copies": ["hofstadnet/wx:schema/rpc/AccountApi.json"]
+      "copies": ["hofstadnet/flights:contracts/rpc/AccountApi.json", "hofstadnet/wx:schema/rpc/AccountApi.json"]
     }
   ],
   "smoke": {

@@ -432,8 +432,8 @@
       "secrets": ["SOURCE_TERMS"],
       "environments": {
         "production": {
-          "_about": "Publisering av Workeren hofstadnet-airspace (jobben deploy i ci.yml). Bare main, uten godkjenning. Deploytokenet (Workers Scripts og D1), nøkkelen til kilden og nøklene til NOTAM-kilden (test og drift).",
-          "secrets": ["CLOUDFLARE_DEPLOY_TOKEN", "NOTAM_KEY_PROD", "NOTAM_KEY_TEST", "SOURCE_KEY"]
+          "_about": "Publisering av Workeren hofstadnet-airspace (jobben deploy i ci.yml). Bare main, uten godkjenning. Deploytokenet (Workers Scripts og D1), nøkkelen til kilden og nøkkelen til NOTAM-kilden (test).",
+          "secrets": ["CLOUDFLARE_DEPLOY_TOKEN", "NOTAM_KEY_TEST", "SOURCE_KEY"]
         }
       }
     },

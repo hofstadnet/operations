@@ -57,7 +57,7 @@ tar imot, før det kommer i drift.
 
 | Kontrakt | Eies av | Kopier | Testene |
 |---|---|---|---|
-| Rapportene til statussiden (`hofstadnet-status/1`) | wx, `schema/status/v1.json` | flights `contracts/status/`, status `worker/contracts/status/` | Sammendraget i wx og flights følger skjemaet. Eksemplene i skjemaet tas imot av statussiden uten at noe går tapt |
+| Rapportene til statussiden (`hofstadnet-status/1`) | wx, `schema/status/v1.json` | flights `contracts/status/`, status `worker/contracts/status/`, airspace `contracts/status/` | Sammendraget i wx, flights og airspace følger skjemaet. Eksemplene i skjemaet tas imot av statussiden uten at noe går tapt |
 | RPC `WxApi` | wx, `schema/rpc/WxApi.json` | flights `contracts/rpc/` | Klassen har nøyaktig metodene. Flights kaller bare metoder som står der |
 | RPC `FlightsAccess` | flights, `contracts/rpc/FlightsAccess.json` | wx `schema/rpc/` | Som over |
 | RPC `StatusIngest` | status, `worker/contracts/rpc/StatusIngest.json` | flights, wx | Som over |

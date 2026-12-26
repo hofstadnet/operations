@@ -289,7 +289,7 @@
         "GOOGLE_IDP_ID": "dc257526-b941-4e5f-9800-ab7a435dc023",
         "TOFU_STATE_BUCKET": "hofstadnet-tofu"
       },
-      "secrets": [],
+      "secrets": ["SOURCE_TERMS"],
       "environments": {
         "tofu-plan": {
           "_about": "OpenTofu plan og drift. Bare main, uten godkjenning. Lesetokenet til Cloudflare og R2-tokenet som bare kan lese state. Oppsettet for nettstedet (konto, adresse, Access-team, Google-innloggingen og bøtta for state) står som repovariabler, ikke i repoet.",
@@ -303,7 +303,7 @@
         },
         "production": {
           "_about": "Publisering av Workeren med wrangler (jobben deploy i ci.yml). Bare main, uten godkjenning. Deploytokenet, lesetokenet som finner databasen og Access-appen, og verdiene Workeren trenger.",
-          "secrets": ["ALERT_TO", "ALLOWED_USERS", "CLOUDFLARE_API_TOKEN_READ", "CLOUDFLARE_DEPLOY_TOKEN", "FROST_ID", "HOLFUY_PW", "OWNER_EMAIL", "TRAFIKVERKET_KEY", "USER_AGENT"]
+          "secrets": ["ALERT_TO", "ALLOWED_USERS", "CLOUDFLARE_API_TOKEN_READ", "CLOUDFLARE_DEPLOY_TOKEN", "FEED_KEYS", "OWNER_EMAIL", "USER_AGENT"]
         }
       }
     },

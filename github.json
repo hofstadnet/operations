@@ -246,7 +246,7 @@
         }
       },
       "variables": { "TOFU_ENABLED": "true" },
-      "secrets": [],
+      "secrets": ["SOURCE_TERMS"],
       "environments": {
         "tofu-plan": {
           "_about": "OpenTofu plan og drift. Bare main, uten godkjenning. Lesetokenet til Cloudflare, R2-tokenet som bare kan lese state, og verdiene infra trenger.",

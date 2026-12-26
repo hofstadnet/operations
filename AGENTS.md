@@ -31,8 +31,8 @@ en agent uten at eieren har bedt om det.
   `github-security.md`.
 - Alle endringer går via pull request med grønne sjekker. Ikke push til `main`.
 - Oppdater dokumentasjonen i samme pull request som endringen (README, `docs/rebuild.md`, `docs/architecture.md`).
-- Repoet er offentlig. Ingen hemmeligheter, tokens, nøkler, e-postadresser eller personopplysninger. `expiry.json` og
-  `github.json` har bare navn og datoer.
+- Repoet er offentlig. Ingen hemmeligheter, tokens, nøkler, e-postadresser eller personopplysninger. `github.json` har
+  bare navn. Lista over det som utløper, ligger i statussiden, ikke her (beslutning 0005).
 - Actions er låst til full commit-SHA med versjonen som kommentar.
 - Ingenting som trenger en nøkkel, skal gjøre CI rødt når nøkkelen mangler: slike jobber hoppes over med en
   repovariabel.

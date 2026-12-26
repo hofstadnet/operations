@@ -12,7 +12,7 @@ i [rebuild.md](rebuild.md).
 | Endringer i GitHub | `apply-settings.mjs`, kjørt lokalt av en eier | Ingen arbeidsflyt har skrivetilgang til organisasjonen |
 | Ukentlig kontroll | GitHub-appen «HofstadNET Audit» med bare lesetilgang | `GITHUB_TOKEN` kan ikke lese andre repoer, og et personlig token skal ikke ligge i et repo |
 | Sertifikater | Cert Spotter (Certificate Transparency) | Offentlig API, ingen nøkkel. Fanger sertifikater fra alle utstedere, også utenfor Cloudflare |
-| Utløpsdatoer | `expiry.json` og `jq` i arbeidsflyten | Ingen kode fra repoet kjøres med skrivetilgang til saker utover å lese fila |
+| Utløpsdatoer | Tabellen `expiry` i databasen til statussiden, med varsel på e-post | Lista viser hvilke tokens som finnes og hvor de brukes, og skal ikke stå åpent. Se [0005](decisions/0005-utlop-i-statussiden.md) |
 | Kopi utenfor Cloudflare | S3 med egen signatur og kryptering for en offentlig nøkkel, i `offsite.mjs` | Jobben kan kryptere, men ikke lese eller slette kopien. Se [0003](decisions/0003-kopi-utenfor-cloudflare.md) |
 | Flytte et repo | `move-repo.mjs` lokalt, og Flytting i repoet som flyttes, krypterer hemmelighetene til nøklene i det nye | Ingen verdier i klartekst utenfor Actions, og ingenting å skrive inn på nytt. Se [0004](decisions/0004-flytte-repo-uten-historikk.md) |
 | Avhengigheter | Node uten pakker | Ingenting å oppdatere eller angripe utenom Actions |
@@ -90,17 +90,6 @@ flowchart LR
 
 Hva som kopieres, oppsettet og gjenopprettingen: [offsite.md](offsite.md).
 
-## Utløpsdatoer
-
-```mermaid
-flowchart LR
-  cron["Mandager, push av expiry.json, eller Run workflow"] --> read["expiry.yml leser expiry.json<br/>sparse checkout av bare fila"]
-  read --> days["Dager igjen per element"]
-  days -->|"innen notify_days"| open["Saken «Utløper snart: navn»<br/>én per element"]
-  days -->|"datoen er flyttet"| close["Saken lukkes"]
-  pr["Pull request som endrer fila"] --> valid["Bare kontroll av fila"]
-```
-
 ## Komponenter
 
 | Del | Ansvar | Tilganger |
@@ -112,7 +101,6 @@ flowchart LR
 | `scripts/certificate-check.mjs` | Uventede sertifikater som JSON-linjer | Ingen |
 | `.github/workflows/audit.yml` | `validate` på pull requests, `audit` hver mandag | `contents: read`, `issues: write` |
 | `.github/workflows/certificate-check.yml` | Kontroll hver dag | `contents: read`, `issues: write` |
-| `.github/workflows/expiry.yml` | Varsler hver mandag | `contents: read`, `issues: write` |
 
 ## Beslutninger
 

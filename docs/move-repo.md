@@ -3,7 +3,7 @@
 `scripts/move-repo.mjs` lager et nytt repo med samme navn og bare én commit med innholdet i `main`, når historikken
 ikke skal følge med. Gamle commits, pull requests, saker og grener blir igjen i det gamle repoet til det slettes.
 Det er laget for repoene som har miljøet `flytting` og arbeidsflyten Flytting (`.github/workflows/flytting.yml` og
-`.github/flytting/`), nå wx og flights. Beslutningen står i [0004](decisions/0004-flytte-repo-uten-historikk.md).
+`scripts/flytting/`), nå wx og flights. Beslutningen står i [0004](decisions/0004-flytte-repo-uten-historikk.md).
 
 Skriptet kjøres lokalt av en eier, med `gh` innlogget, fra mappen til operations:
 

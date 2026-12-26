@@ -97,7 +97,7 @@
     {
       "name": "Cloudflare R2-token «hofstadnet-offsite-read» (bare lesing av flights-backup og wx-backup)",
       "used_by": "operations → miljøet offsite → R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY (offsite.yml)",
-      "renew": "operations docs/offsite.md «Sette opp», punkt 3: rull tokenet under R2 → Manage API tokens og sett begge verdiene på nytt",
+      "renew": "operations docs/offsite.md «Sette opp», punkt 3 og 5: rull tokenet under R2 → Manage API tokens og sett begge verdiene på nytt",
       "expires": null,
       "note": "Ikke laget ennå. Sett datoen når tokenet er laget (anbefalt levetid ett år)."
     },

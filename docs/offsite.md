@@ -40,13 +40,7 @@ de samme reglene.
 1. Lag en konto på backblaze.com og velg regionen **EU Central** når kontoen lages (den kan ikke byttes etterpå).
 2. Under Application Keys: lag hovednøkkelen (Master Application Key). Den brukes bare i neste steg.
 3. I Cloudflare under R2 → Manage API tokens: lag `hofstadnet-offsite-read` med «Object Read only», bare for bøttene
-   `flights-backup` og `wx-backup`, og legg verdiene inn:
-
-   ```powershell
-   gh secret set R2_ACCESS_KEY_ID --repo hofstadnet/operations --env offsite
-   gh secret set R2_SECRET_ACCESS_KEY --repo hofstadnet/operations --env offsite
-   ```
-
+   `flights-backup` og `wx-backup`. Ha verdiene klare til steg 5.
 4. I `D:\git\hofstadnet\operations` (oppdatert fra `main`):
 
    ```powershell
@@ -56,12 +50,20 @@ de samme reglene.
    Remove-Item Env:B2_KEY_ID, Env:B2_KEY
    ```
 
-   Skriptet lager bøtta, nøkkelen for jobben (legges i miljøet `offsite`) og nøkkelparet. Lagre den private nøkkelen i
+   Skriptet lager miljøet `offsite` i GitHub hvis det mangler, bøtta, nøkkelen for jobben (legges i miljøet) og
+   nøkkelparet. Det kan kjøres på nytt: bøtta brukes igjen, og en gammel nøkkel for jobben slettes. Lagre den private nøkkelen i
    passordbehandleren med en gang. Slett deretter hovednøkkelen i B2, eller la den ligge bare i passordbehandleren.
-5. Blokken skriptet skriver ut (adressen, regionen, bøtta og den offentlige nøkkelen), legges i `offsite.json`, og
+5. Legg inn R2-tokenet fra steg 3:
+
+   ```powershell
+   gh secret set R2_ACCESS_KEY_ID --repo hofstadnet/operations --env offsite
+   gh secret set R2_SECRET_ACCESS_KEY --repo hofstadnet/operations --env offsite
+   ```
+
+6. Blokken skriptet skriver ut (adressen, regionen, bøtta og den offentlige nøkkelen), legges i `offsite.json`, og
    `OFFSITE_ENABLED` settes til `"true"` i `github.json`, i én pull request. Kjør `node scripts/apply-settings.mjs --apply`
    eller `gh variable set OFFSITE_ENABLED --repo hofstadnet/operations --body true`.
-6. Kjør «Kopi utenfor Cloudflare» med Run workflow. Første kjøring tar med alle filene (rundt 10 GB i desember 2026).
+7. Kjør «Kopi utenfor Cloudflare» med Run workflow. Første kjøring tar med alle filene (rundt 10 GB i desember 2026).
 
 ## Hente kopien tilbake
 

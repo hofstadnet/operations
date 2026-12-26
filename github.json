@@ -437,6 +437,20 @@
         }
       }
     },
+    "token-rotator": {
+      "visibility": "public",
+      "settings": {
+        "description": "Fornyer Cloudflare-tokenene som GitHub Actions bruker i hofstadnet, hver natt fra en egen Cloudflare-konto. Publiseres bare fra PC-en, ingen hemmeligheter her"
+      },
+      "rulesets": {
+        "Main protection": {
+          "extends": "main",
+          "rules": {
+            "required_status_checks": { "required_status_checks": ["test", "dependency-review", "workflow-security"] }
+          }
+        }
+      }
+    },
     "operations": {
       "visibility": "public",
       "settings": {

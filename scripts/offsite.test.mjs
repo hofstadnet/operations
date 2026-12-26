@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { decrypt, encrypt, generateKeys, isPublicKey } from "./offsite-crypto.mjs";
-import { ready, restore, run, SUFFIX, validateConfig } from "./offsite.mjs";
+import { expectedFiles, ready, restore, run, SUFFIX, validateConfig } from "./offsite.mjs";
 import { bucket, parseList, sign } from "./s3.mjs";
 
 const real = JSON.parse(readFileSync(new URL("../offsite.json", import.meta.url), "utf8"));
@@ -118,6 +118,7 @@ test("kopierer kryptert, bare hele ukekopier, og ikke det samme to ganger", asyn
   const now = Date.parse("2026-12-26T03:00:00Z");
   const s1 = await run(config(k), { src, dst, now });
   assert.ok(s1.done);
+  assert.equal(s1.state, "complete");
   const keys = [...dst.m.keys()].sort();
   assert.deepEqual(keys, [
     "flights/db/2026-12-24.json.gz.hn1", "flights/db/2026-12-25.json.gz.hn1",
@@ -159,6 +160,7 @@ test("en kopi av filene som ikke ble ferdig, fortsetter neste gang", async () =>
   let ticks = 0;
   const s1 = await run(config(k), { src: (s) => (s.name === "wx" ? wx : flights), dst, now, deadline: 10, clock: () => ticks++, parallel: 1 });
   assert.equal(s1.done, false);
+  assert.equal(s1.state, "partial", "tiden gikk ut: ikke feil, men heller ikke hel");
   assert.ok(!dst.m.has("flights/files/2026-12-26/manifest.json.hn1"));
   const first = [...dst.m.keys()].length;
   assert.ok(first > 0 && first < 30);
@@ -176,10 +178,77 @@ test("gjenopprettingen dekrypterer til navnene fra kilden", async () => {
   dst.m.set("../ut" + SUFFIX, encrypt(Buffer.from("x"), k.publicKey, "../ut" + SUFFIX));
   const dir = mkdtempSync(join(tmpdir(), "offsite-"));
   try {
-    assert.equal(await restore({ dst, prefix: "flights/", dir, privateKey: k.privateKey }), 1);
+    assert.deepEqual(await restore({ dst, prefix: "flights/", dir, privateKey: k.privateKey }), { files: 1, manifests: 0, missing: 0 });
     assert.equal(readFileSync(join(dir, "flights/db/2026-12-24.json.gz"), "utf8"), "dag 1");
     await assert.rejects(restore({ dst, prefix: "", dir, privateKey: k.privateKey }), /Ugyldig filnavn/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+/** En kilde der `get` gir null for nøklene i `vanish`, som om de ble slettet mellom listing og lesing. */
+function vanishing(initial, vanish) {
+  const b = fake(initial);
+  const get = b.get.bind(b);
+  b.get = async (k) => (vanish.has(k) ? null : get(k));
+  return b;
+}
+
+test("en del som forsvinner, gir ikke ferdigmerke, og neste kjøring reparerer", async () => {
+  const k = generateKeys();
+  const wxFiles = { "backup/2026-12-20/obs/00000.ndjson.gz": "del 1", "backup/2026-12-20/obs/00001.ndjson.gz": "del 2", "backup/2026-12-20/manifest.json": "{}" };
+  const vanish = new Set(["backup/2026-12-20/obs/00001.ndjson.gz"]);
+  const wx = vanishing(wxFiles, vanish), flights = fake();
+  const dst = fake({}, { writeOnly: true });
+  const src = (s) => (s.name === "wx" ? wx : flights);
+  const now = Date.parse("2026-12-26T03:00:00Z");
+  const s1 = await run(config(k), { src, dst, now });
+  assert.equal(s1.state, "failed");
+  assert.deepEqual(s1.failed, [{ source: "wx", set: "backup/", missing: 1 }]);
+  assert.ok(!dst.m.has("wx/backup/2026-12-20/manifest.json.hn1"), "ikke merket hel");
+  vanish.clear();
+  const s2 = await run(config(k), { src, dst, now: now + DAY });
+  assert.equal(s2.state, "complete");
+  assert.equal(s2.files, 2, "bare delen som manglet, og manifestet");
+  assert.ok(dst.m.has("wx/backup/2026-12-20/manifest.json.hn1"));
+});
+
+test("en del med feil størrelse i målet gir ikke ferdigmerke", async () => {
+  const k = generateKeys();
+  const wx = fake({ "backup/2026-12-20/obs/00000.ndjson.gz": "del 1", "backup/2026-12-20/manifest.json": "{}" });
+  const dst = fake({ "wx/backup/2026-12-20/obs/00000.ndjson.gz.hn1": "avkortet" }, { writeOnly: true });
+  const s = await run(config(k), { src: (x) => (x.name === "wx" ? wx : fake()), dst, now: Date.parse("2026-12-26T03:00:00Z") });
+  assert.equal(s.state, "failed");
+  assert.ok(!dst.m.has("wx/backup/2026-12-20/manifest.json.hn1"));
+});
+
+test("en fil som slettes mens kopien av filene lages, er ikke med i manifestet", async () => {
+  const k = generateKeys();
+  const flights = vanishing({ "t/u1/a.igc": "spor a", "t/u1/b.igc": "spor b" }, new Set(["t/u1/b.igc"]));
+  const dst = fake({}, { writeOnly: true });
+  const s = await run(config(k), { src: (x) => (x.name === "wx" ? fake() : flights), dst, now: Date.parse("2026-12-26T03:00:00Z") });
+  assert.equal(s.state, "complete");
+  const name = "flights/files/2026-12-26/manifest.json.hn1";
+  const man = JSON.parse(decrypt(dst.m.get(name), k.privateKey, name));
+  assert.equal(man.files, 1);
+  assert.equal(man.removed, 1);
+  assert.deepEqual(man.keys.map((x) => x.key), ["t/u1/a.igc"]);
+});
+
+test("gjenopprettingen finner filer som manifestene lister, men som mangler", async () => {
+  const k = generateKeys();
+  const dst = fake();
+  const put = (name, body) => dst.m.set(name + SUFFIX, encrypt(Buffer.from(body), k.publicKey, name + SUFFIX));
+  put("flights/files/2026-12-26/manifest.json", JSON.stringify({ keys: [{ key: "t/u1/a.igc", size: 6 }, { key: "t/u1/b.igc", size: 6 }] }));
+  put("flights/files/2026-12-26/t/u1/a.igc", "spor a");
+  put("wx/backup/2026-12-20/manifest.json", JSON.stringify({ parts: [{ key: "backup/2026-12-20/obs/00000.ndjson.gz" }] }));
+  put("flights/ext/2026-12-20/manifest.json", JSON.stringify({ tables: { ext_flights: { parts: [{ key: "ext/2026-12-20/ext_flights/0000.ndjson.gz" }] } } }));
+  put("flights/ext/2026-12-20/ext_flights/0000.ndjson.gz", "del");
+  const dir = mkdtempSync(join(tmpdir(), "offsite-"));
+  try {
+    assert.deepEqual(await restore({ dst, prefix: "", dir, privateKey: k.privateKey }), { files: 5, manifests: 3, missing: 2 }, "ett spor og én del i Været mangler");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  assert.deepEqual(expectedFiles("wx/backup/d/manifest.json", { parts: [{ key: "backup/d/x" }] }), [{ path: "wx/backup/d/x" }]);
 });

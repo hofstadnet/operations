@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { badNames, buildPlan, decodeTerms, deleteBlockers, isMoveCreated, knownSecrets, parseTerms, repoChanges, stage, termHits } from "./move-repo.mjs";
+import { badNames, buildPlan, decodeTerms, deleteBlockers, fillPlan, isMoveCreated, knownSecrets, parseTerms, repoChanges, stage, termHits } from "./move-repo.mjs";
 
 const config = {
   org: { login: "eksempel", secrets: ["ORG_S"] },
@@ -117,4 +117,12 @@ test("ordene finnes i innhold og filnavn i main, uten at ordet skrives ut, og l�
 test("kontrollen ser bare på avvikene i repoet", () => {
   const changes = [{ where: "app" }, { where: "app, miljøet production" }, { where: "organisasjonen" }, { where: "app2" }, { where: "team x" }];
   assert.deepEqual(repoChanges(changes, "app").map((c) => c.where), ["app", "app, miljøet production"]);
+});
+
+test("--fill ber bare om det repoet mangler, med nøklene til repoet selv", () => {
+  const p = fillPlan({ config, name: "app", envKeys: { production: key("p"), plan: key("r") },
+    envSecrets: { production: ["DEPLOY", "OWNER"], plan: ["READ"] } });
+  assert.deepEqual(p, { target: "eksempel/app", order: ["production"], envs: { production: { key_id: "p", key: "AAAA", names: ["BUNDLE"] } } });
+  assert.deepEqual(fillPlan({ config, name: "app", envKeys: {}, envSecrets: { production: ["DEPLOY", "BUNDLE", "OWNER"], plan: ["READ"] } }).order, []);
+  assert.throws(() => fillPlan({ config, name: "app", envKeys: {}, envSecrets: {} }));
 });

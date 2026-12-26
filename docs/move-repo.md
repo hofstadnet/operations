@@ -45,6 +45,14 @@ operations). Skriptet kan kjøres på nytt: hvert steg ser hva som alt er gjort,
 
 Godkjenningene i `flytting` og `cloudflare` (for Flytting) gjør skriptet selv med tokenet til den som kjører det.
 
+## Hemmeligheter i eldre form (`--fill`)
+
+Mangler det gamle repoet hemmeligheter fra `github.json` fordi det har dem i en eldre form (for eksempel nøkler som egne
+hemmeligheter i stedet for samlet), kan `--fill` lage dem før `--move`. Det kjører Flytting i repoet selv, med bare de
+manglende navnene og repoets egne nøkler, og legger resultatet inn i samme repo. Hvordan de lages, står i
+`seal.mjs` i repoet, og må fjernes fra repoet igjen før `--move` hvis det nevner navn som ikke skal være med.
+`--fill` nekter når flyttingen alt er startet.
+
 ## Kontrollen
 
 Grønn når det nye repoet har én commit med samme tre som `main` i det gamle (så lenge det finnes), `apply-settings --check` ikke finner avvik

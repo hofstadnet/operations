@@ -14,6 +14,7 @@ Oppsettet står i [`offsite.json`](../offsite.json). I målet heter hver fil `<s
 | `flights-backup` `ext/` | Klubbdataene, én hel kopi per uke | Når kopien er hel (har `manifest.json`) | `flights/ext/<dag>/` |
 | `flights-backup` `t/`, `img/`, `x/`, `raw/` | Sporene, bildene, klubbsporene og rådataene | En hel kopi hver 28. dag, uten filer som er slettet på siden (merket i `gone/`). Hver natt fylles den siste hele kopien på med nye filer | `flights/files/<dag>/` |
 | `wx-backup` `backup/` | Alle tabellene i Været, én hel kopi per uke | Når kopien er hel | `wx/backup/<dag>/` |
+| `account-backup` `backup/` | Alle tabellene i Konto, én hel kopi per natt | Når kopien er hel | `account/backup/<dag>/` |
 
 Rådataene i `wx-raw` og varselarkivet i Været er ikke med ennå. Det er en linje i `offsite.json` når de skal med.
 
@@ -23,7 +24,7 @@ Rådataene i `wx-raw` og varselarkivet i Været er ikke med ennå. Det er en lin
   i `scripts/offsite-crypto.mjs`). Den private nøkkelen finnes bare i eierens passordbehandler. Verken leverandøren,
   GitHub eller jobben kan lese kopien. Navnet på fila er med i krypteringen, så en fil kan ikke flyttes til et annet
   navn uten at det oppdages.
-- **Jobben kan bare liste og skrive.** Tokenet mot R2 kan bare lese de to bøttene med kopier, ikke dataene. Nøkkelen hos
+- **Jobben kan bare liste og skrive.** Tokenet mot R2 kan bare lese de tre bøttene med kopier, ikke dataene. Nøkkelen hos
   leverandøren kan liste og skrive i én bøtte, men ikke lese eller slette.
 - **Låst i 30 dager.** Bøtta låser hver fil i 30 dager i samsvarsmodus (compliance): ingen kan slette den før det, heller
   ikke eieren eller noen som har tatt over kontoen hos leverandøren. Siden filene kopieres helt på nytt hver 28. dag, er
@@ -40,7 +41,8 @@ de samme reglene.
 1. Lag en konto på backblaze.com og velg regionen **EU Central** når kontoen lages (den kan ikke byttes etterpå).
 2. Under Application Keys: lag hovednøkkelen (Master Application Key). Den brukes bare i neste steg.
 3. I Cloudflare under R2 → Manage API tokens: lag `hofstadnet-offsite-read` med «Object Read only», bare for bøttene
-   `flights-backup` og `wx-backup`. Ha verdiene klare til steg 5.
+   `flights-backup`, `wx-backup` og `account-backup`. Ha verdiene klare til steg 5. (`scripts/setup.ps1 -Backup` i
+   hofstadnet/account legger `account-backup` til et lesetoken som alt finnes.)
 4. I `D:\git\hofstadnet\operations` (oppdatert fra `main`):
 
    ```powershell

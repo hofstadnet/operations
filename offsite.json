@@ -22,6 +22,14 @@
       "sets": [
         { "kind": "complete", "prefix": "backup/", "complete": "manifest.json" }
       ]
+    },
+    {
+      "name": "account",
+      "endpoint": "https://b055719a9337c9d844c7b41ee78fcad9.r2.cloudflarestorage.com",
+      "bucket": "account-backup",
+      "sets": [
+        { "kind": "complete", "prefix": "backup/", "complete": "manifest.json" }
+      ]
     }
   ]
 }

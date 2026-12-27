@@ -1,8 +1,9 @@
 // Samspillet mellom sidene i hofstadnet, sett utenfra og uten innlogging (crosscheck.json):
 //  - contracts: hver kopi av en kontrakt (skjema eller RPC) i et annet repo er lik den hos eieren. Leser de offentlige
 //    filene på main. «$comment» teller ikke.
-//  - smoke: forsidene svarer, /api/ er lukket uten innlogging, helsesjekkene svarer, statussiden har ferske rapporter
-//    fra tjenestene, og lenkene mellom sidene virker.
+//  - smoke: forsidene svarer, /api/ er lukket uten innlogging, stiene som bare brukes på tjenestenes egne adresser gir
+//    404 på app.hofstad.net, helsesjekkene svarer, statussiden har ferske rapporter fra tjenestene, og lenkene mellom
+//    sidene virker.
 // Ingen nøkler, ingen konto. Hver sjekk prøves tre ganger før den regnes som feil, så et enkelt nettverksblaff ikke gir
 // rødt. Skriver én linje per sjekk og avslutter med kode 1 når noe feiler (2 når crosscheck.json er ugyldig).
 //
@@ -30,6 +31,7 @@ export function validateConfig(c) {
   else {
     for (const k of ["pages", "closed", "health"]) if (!urls(s[k])) errors.push(`smoke.${k} må være en liste med https-adresser`);
     if (!urls([s.status?.url]) || !Array.isArray(s.status?.services) || !s.status.services.length || !(s.status.maxAgeMinutes > 0)) errors.push("smoke.status trenger url, services og maxAgeMinutes");
+    if (s.blocked !== undefined && !urls(s.blocked)) errors.push("smoke.blocked må være en liste med https-adresser");
     if (!Array.isArray(s.linkHosts) || !s.linkHosts.length) errors.push("smoke.linkHosts mangler");
     if (typeof s.loginHost !== "string" || !s.loginHost.startsWith(".")) errors.push("smoke.loginHost må begynne med punktum");
   }
@@ -148,6 +150,14 @@ async function smoke({ smoke: s }, report) {
     report(`Lukket uten innlogging: ${url}`, await attempt(async () => {
       const res = await get(url, { redirect: "manual" });
       return isClosed(res.status, res.headers.get("location"), s.loginHost) ? null : `HTTP ${res.status}, ventet 401, 403 eller innloggingen`;
+    }));
+  }
+  // Stier som den samlede siden ikke skal slippe gjennom (token, MCP, mottak). 404 fra skallet, ikke fra tjenesten.
+  for (const url of s.blocked || []) {
+    report(`Stoppet på den samlede siden: ${url}`, await attempt(async () => {
+      const res = await get(url, { redirect: "manual" });
+      await res.body?.cancel();
+      return res.status === 404 ? null : `HTTP ${res.status}, ventet 404`;
     }));
   }
   for (const url of s.health) {

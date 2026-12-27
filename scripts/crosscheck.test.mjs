@@ -13,6 +13,8 @@ test("ugyldig oppsett gir feil", () => {
   assert.ok(errors.some((e) => e.includes("samme repo")));
   assert.ok(errors.some((e) => e.includes("smoke.pages")));
   assert.equal(validateConfig({}).length, 3);
+  const ok = JSON.parse(readFileSync(new URL("../crosscheck.json", import.meta.url), "utf8"));
+  assert.ok(validateConfig({ ...ok, smoke: { ...ok.smoke, blocked: ["http://x.invalid/"] } }).some((e) => e.includes("smoke.blocked")));
 });
 
 test("kopiene sammenlignes uten kommentarer og rekkefølge", () => {

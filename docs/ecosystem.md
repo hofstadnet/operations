@@ -74,8 +74,11 @@ Endres en kontrakt, endres den hos eieren først, og kopiene i de andre repoene 
 repoet (`crosscheck.json`) sjekker hver time at kopiene er like eieren (`$comment` teller ikke), og utenfra, uten
 innlogging og uten nøkler:
 
-- forsidene til hofstad.net, flights, wx og status svarer 200 med HTML,
-- `/api/` er lukket (401, 403 eller videresending til innloggingen),
+- forsidene til hofstad.net, flights, wx, status og app.hofstad.net (med `/flylogg/`, `/vaeret/` og `/status/`) svarer
+  200 med HTML,
+- `/api/` er lukket (401, 403 eller videresending til innloggingen), også under delene på app.hofstad.net,
+- stiene som bare brukes på tjenestenes egne adresser (MCP, token, mottak) gir 404 på app.hofstad.net, også skrevet med
+  dobbel skråstrek, punktum eller store bokstaver (`smoke.blocked`),
 - helsesjekkene i flights og wx svarer (også 503, som vises på statussiden),
 - statussiden har en fersk rapport fra flights og wx (ikke «stille»),
 - lenkene mellom sidene på forsidene virker.
@@ -86,8 +89,8 @@ flights, wx og status.
 ### Når samspillet feiler
 
 Saken «Samspillet mellom sidene feiler» viser hvilke sjekker som feilet. Kopi ulik eieren: oppdater kopien i repoet som
-står i saken. Forside eller lenke: se statussiden og loggen for Workeren. `/api/` ikke lukket: gå tilbake til forrige
-versjon med en gang og finn årsaken. Ingen fersk rapport: se jobben `report` i Avansert hos tjenesten. Saken lukkes av
+står i saken. Forside eller lenke: se statussiden og loggen for Workeren. `/api/` ikke lukket eller en stoppet sti
+slipper gjennom: gå tilbake til forrige versjon med en gang og finn årsaken. Ingen fersk rapport: se jobben `report` i Avansert hos tjenesten. Saken lukkes av
 seg selv når kontrollen går igjen.
 
 ## Hvem eier hva

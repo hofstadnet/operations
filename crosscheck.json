@@ -1,5 +1,5 @@
 {
-  "$comment": "Samspillet mellom sidene (scripts/crosscheck.mjs, .github/workflows/crosscheck.yml). contracts: kontraktene mellom repoene, der hver kopi skal være lik den hos eieren ($comment teller ikke). smoke: sjekken utenfra uten innlogging. Bare åpne adresser og offentlige filer.",
+  "$comment": "Samspillet mellom sidene (scripts/crosscheck.mjs, .github/workflows/crosscheck.yml). contracts: kontraktene mellom repoene, der hver kopi skal være lik den hos eieren ($comment teller ikke). smoke: sjekken utenfra uten innlogging. smoke.blocked: stier som bare brukes på tjenestens egen adresse, og som app.hofstad.net skal svare 404 på, også skrevet på andre måter. Bare åpne adresser og offentlige filer.",
   "branch": "main",
   "contracts": [
     {
@@ -34,11 +34,12 @@
     }
   ],
   "smoke": {
-    "pages": ["https://hofstad.net/", "https://flights.hofstad.net/", "https://wx.hofstad.net/", "https://status.hofstad.net/"],
-    "closed": ["https://flights.hofstad.net/api/me", "https://wx.hofstad.net/api/me", "https://status.hofstad.net/api/v1/services"],
+    "pages": ["https://hofstad.net/", "https://flights.hofstad.net/", "https://wx.hofstad.net/", "https://status.hofstad.net/", "https://app.hofstad.net/", "https://app.hofstad.net/flylogg/", "https://app.hofstad.net/vaeret/", "https://app.hofstad.net/status/"],
+    "closed": ["https://flights.hofstad.net/api/me", "https://wx.hofstad.net/api/me", "https://status.hofstad.net/api/v1/services", "https://app.hofstad.net/flylogg/api/me", "https://app.hofstad.net/vaeret/api/me", "https://app.hofstad.net/status/api/v1/services"],
+    "blocked": ["https://app.hofstad.net/status/mcp", "https://app.hofstad.net/status//mcp", "https://app.hofstad.net/status/./mcp", "https://app.hofstad.net/status/%2e/mcp", "https://app.hofstad.net/status/MCP", "https://app.hofstad.net/status/token/v1/x", "https://app.hofstad.net/vaeret/ingest/x", "https://app.hofstad.net/vaeret//ingest/x", "https://app.hofstad.net/status/ingest/x"],
     "health": ["https://flights.hofstad.net/api/v1/health", "https://wx.hofstad.net/health"],
     "status": { "url": "https://status.hofstad.net/status.json", "services": ["flights", "wx"], "maxAgeMinutes": 20 },
-    "linkHosts": ["hofstad.net", "flights.hofstad.net", "wx.hofstad.net", "status.hofstad.net", "hofstadnet.github.io"],
+    "linkHosts": ["hofstad.net", "flights.hofstad.net", "wx.hofstad.net", "status.hofstad.net", "app.hofstad.net", "hofstadnet.github.io"],
     "loginHost": ".cloudflareaccess.com"
   }
 }

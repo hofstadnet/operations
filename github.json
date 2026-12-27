@@ -462,6 +462,46 @@
         }
       }
     },
+    "app": {
+      "visibility": "public",
+      "settings": {
+        "description": "Den samlede siden app.hofstad.net: Flylogg, Været og Status under hver sin sti, et tynt skall over service binding (prøve)"
+      },
+      "rulesets": {
+        "Main protection": {
+          "extends": "main",
+          "rules": {
+            "required_status_checks": {
+              "required_status_checks": ["build", "dependency-review", "workflow-security"]
+            }
+          }
+        }
+      },
+      "variables": {
+        "TOFU_ENABLED": "true",
+        "CLOUDFLARE_ACCOUNT_ID": "b055719a9337c9d844c7b41ee78fcad9",
+        "APP_HOSTNAME": "app.hofstad.net",
+        "GOOGLE_IDP_ID": "dc257526-b941-4e5f-9800-ab7a435dc023",
+        "TOFU_STATE_BUCKET": "hofstadnet-tofu"
+      },
+      "environments": {
+        "tofu-plan": {
+          "_about": "OpenTofu plan og drift for infra/ (Access-appen). Bare main, uten godkjenning. Lesetokenet til Cloudflare og R2-tokenet som bare kan lese state.",
+          "secrets": ["CLOUDFLARE_API_TOKEN_READ", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
+        },
+        "cloudflare": {
+          "_about": "OpenTofu apply for infra/. Bare main, etter godkjenning. Skrivetokenet til Cloudflare og R2-tokenet som kan skrive state.",
+          "reviewers": [{ "team": "maintainers" }],
+          "prevent_self_review": false,
+          "secrets": ["CLOUDFLARE_API_TOKEN", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
+        },
+        "production": {
+          "_about": "Publisering av Workeren hofstadnet-app (jobben deploy i deploy.yml). Bare main, uten godkjenning. Bare deploytokenet.",
+          "secrets": ["CLOUDFLARE_DEPLOY_TOKEN"]
+        }
+      },
+      "manual": ["Repovariabelen DEPLOY_PAUSED er bryteren for pause og står ikke her."]
+    },
     "token-rotator": {
       "visibility": "public",
       "settings": {

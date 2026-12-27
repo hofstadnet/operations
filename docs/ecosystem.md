@@ -14,6 +14,7 @@ i hvert repo. Gjenoppbyggingen står i [rebuild.md](rebuild.md).
 | (ingen adresse) | airspace | Det felles luftrommet for Flylogg og Været, hentet én gang i døgnet | Worker `hofstadnet-airspace` | D1 `hofstadnet-airspace` |
 | (ingen adresse, vises som `/konto/` på sidene) | account | Felles konto: nivåer, tilgang per side og tokener for Flylogg, Været og Status. Tas i bruk side for side | Worker `hofstadnet-account` | D1 `hofstadnet-account` |
 | (ingen adresse, egen Cloudflare-konto) | token-rotator | Fornyer Cloudflare-tokenene til Actions hver natt og melder til Status | Worker `hofstadnet-token-rotator` | KV `token-rotator-state` |
+| app.hofstad.net (prøve) | app | Den samlede siden: Flylogg, Været og Status under `/flylogg/`, `/vaeret/` og `/status/`, et tynt skall over service binding | Worker `hofstadnet-app` | Ingen |
 | status.hofstad.net (Status) | status, mappa `worker/` | Den felles statussiden, med «Avansert» for eieren | Worker `hofstadnet-status` | D1 `hofstadnet-status` |
 | hofstadnet.github.io/status/ | status | Reservesiden (Upptime), som virker uten Cloudflare | GitHub Pages | Historikken i repoet |
 

@@ -1,6 +1,6 @@
 # Kopi utenfor Cloudflare
 
-Sikkerhetskopiene til Flylogg og Været ligger i R2 på samme Cloudflare-konto som dataene (flights beslutning 0011, wx
+Sikkerhetskopiene til Flylogg, Været og Konto ligger i R2 på samme Cloudflare-konto som dataene (flights beslutning 0011, wx
 beslutning 0007). De tåler feil i koden og feilslettinger, men ikke at kontoen blir borte, låst eller overtatt. Derfor
 kopieres de hver natt, kryptert, til en bøtte hos en annen leverandør ([beslutning 0003](decisions/0003-kopi-utenfor-cloudflare.md)).
 
@@ -15,6 +15,17 @@ Oppsettet står i [`offsite.json`](../offsite.json). I målet heter hver fil `<s
 | `flights-backup` `t/`, `img/`, `x/`, `raw/` | Sporene, bildene, klubbsporene og rådataene | En hel kopi hver 28. dag, uten filer som er slettet på siden (merket i `gone/`). Hver natt fylles den siste hele kopien på med nye filer | `flights/files/<dag>/` |
 | `wx-backup` `backup/` | Alle tabellene i Været, én hel kopi per uke | Når kopien er hel | `wx/backup/<dag>/` |
 | `account-backup` `backup/` | Alle tabellene i Konto, én hel kopi per natt | Når kopien er hel | `account/backup/<dag>/` |
+
+Jobben går kl. 04:17 UTC, etter dagskopien i Flylogg (00:17) og i Konto (03:17), så kopien av Konto er fra samme natt.
+De små settene (`db/`, `ext/` og ukekopiene) tas for alle kildene først, og den store kopien av filene i Flylogg sist,
+så en lang kopi av filene ikke bruker opp tiden (`max_minutes`) for Været og Konto.
+
+For en ukekopi (`complete`) leses manifestet i kilden først. Hver del det lister, må finnes i kilden med samme størrelse
+og sjekksum (når manifestet har dem), og komme fram til målet med riktig størrelse, før manifestet skrives i målet. Ellers
+blir settet ikke merket hel, og neste natt prøver igjen.
+
+Hvert sett har en største alder (`max_age_days`) for den nyeste hele kopien i målet: 2 dager for Konto, 3 for dagskopiene
+i Flylogg, 10 for ukekopiene og 40 for kopien av filene. Over grensen er kjøringen `failed`, og loggen viser alderen per sett.
 
 Rådataene i `wx-raw` og varselarkivet i Været er ikke med ennå. Det er en linje i `offsite.json` når de skal med.
 
@@ -92,7 +103,7 @@ Hver kjøring ender i én av tre tilstander:
 |---|---|---|
 | `complete` | Alt er kopiert, og hver del er kontrollert i målet (finnes, riktig størrelse) før merket ble skrevet | Lukkes |
 | `partial` | Tiden gikk ut. Resten tas neste natt, og ingen kopi er merket hel uten alle delene | Blir stående |
-| `failed` | En del mangler eller har feil størrelse i målet. Ukekopien eller kopien av filene merkes ikke hel, og neste kjøring prøver igjen | Åpnes |
+| `failed` | En del mangler, eller har feil størrelse eller sjekksum. Ukekopien eller kopien av filene merkes ikke hel, og neste kjøring prøver igjen. Også når den nyeste hele kopien av et sett er eldre enn `max_age_days` | Åpnes |
 
 Saken «Kopien utenfor Cloudflare feilet» åpnes ved `failed` og lukkes av seg selv først når en kjøring er `complete`.
 Steget kjører i `bash` med `pipefail`, så en feil i kopieringen ikke skjules av `tee`.
@@ -103,4 +114,5 @@ Steget kjører i `bash` med `pipefail`, så en feil i kopieringen ikke skjules a
 | `PUT mot <bøtta>: HTTP 401` eller `403` | Nøkkelen hos leverandøren er slettet eller mangler `writeFiles` |
 | `PUT … HTTP 400 InvalidRequest` | Bøtta krever noe nytt for låste filer. Sjekk dokumentasjonen til leverandøren |
 | Tiden gikk ut | Ikke en feil (`partial`): resten tas neste natt, og en hel kopi skrives først når alt er med |
-| `… filer mangler i målet, kopien er ikke merket hel` | En del ble slettet i kilden underveis eller kom ikke fram. Neste kjøring prøver igjen |
+| `… filer mangler eller stemmer ikke med manifestet, kopien er ikke merket hel` | En del manifestet lister, mangler i kilden, har feil størrelse eller sjekksum, eller kom ikke fram. Neste kjøring prøver igjen. Mangler delen i kilden, må kopien lages på nytt der |
+| `… den nyeste hele kopien i målet er N dager gammel, over grensen` | Kilden har ikke laget en hel kopi, eller den er ikke kommet med på flere netter. Se jobben i siden, og om tiden går ut |

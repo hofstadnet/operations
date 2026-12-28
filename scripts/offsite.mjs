@@ -8,8 +8,12 @@
 // Tre slags sett i offsite.json:
 //   once      hver fil under prefikset kopieres én gang (dagskopiene av databasen)
 //   complete  mappene under prefikset kopieres når de har fila `complete` (ukekopiene med manifest.json).
-//             Manifestet kopieres sist, og bare når hver del er kontrollert i målet (finnes, riktig størrelse), så en
-//             mappe med manifest i målet er hel. Forsvinner en del underveis, skrives ikke manifestet, og kjøringen feiler
+//             Delene som skal finnes, leses fra manifestet (expectedFiles, samme kontroll som ved uthenting): mangler en
+//             del manifestet lister i kilden, har den feil størrelse eller sjekksum, eller er den ikke kommet fram til
+//             målet med riktig størrelse, skrives ikke manifestet, og kjøringen feiler. Neste kjøring prøver igjen.
+//             Manifestet kopieres sist, så en mappe med manifest i målet er hel
+// `max_age_days` på et sett: kjøringen feiler når den nyeste hele kopien i målet er eldre enn så mange dager.
+// Settene once og complete tas for alle kildene før snapshot, så de store kopiene av filene ikke bruker opp tiden.
 //   snapshot  en full kopi av filene under `prefixes` i <navn>/<target>/<dato>/ når den siste hele er eldre enn
 //             `every_days`. Filer med et merke under `exclude_marked` (slettet på siden) er ikke med. Kopien fordeles
 //             på flere kjøringer og er hel når manifest.json er skrevet. Mellom de hele kopiene fylles den siste på
@@ -26,6 +30,7 @@
 // resten tas neste natt) eller failed (en del mangler, prosesskode 1). Arbeidsflyten lukker saken om feil bare ved complete.
 // Nøklene kommer fra miljøet: R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, OFFSITE_ACCESS_KEY_ID, OFFSITE_SECRET_ACCESS_KEY,
 // og for --restore OFFSITE_PRIVATE_KEY. Loggen har bare antall og størrelser, aldri filnavn: repoet er offentlig.
+import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -71,6 +76,7 @@ export function validateConfig(c) {
         if (!Number.isInteger(set.every_days) || set.every_days < 1 || set.every_days > c.keep_days - 7) errors.push(`${sat}.every_days skal være minst 1 og minst en uke under keep_days, så det alltid finnes en hel kopi`);
         if (set.exclude_marked !== undefined && !/^[a-z0-9_-]+\/$/i.test(set.exclude_marked)) errors.push(`${sat}.exclude_marked skal være et prefiks`);
       }
+      if (set.max_age_days !== undefined && (!Number.isInteger(set.max_age_days) || set.max_age_days < 1 || set.max_age_days > c.keep_days)) errors.push(`${sat}.max_age_days skal være et heltall mellom 1 og keep_days`);
       for (const p of set.kind === "snapshot" ? [set.target + "/"] : prefixes) {
         if (targets.has(p)) errors.push(`${sat}: ${p} brukes av flere sett`);
         targets.add(p);
@@ -108,18 +114,25 @@ export async function run(config, { src, dst, now = Date.now(), deadline = Infin
   const stats = { files: 0, bytes: 0, skipped: 0, snapshots: 0, done: true, failed: [], sets: [] };
   const stop = () => clock() > deadline;
   const gone = new Set();
-  const copy = async (from, key, name, target) => {
+  const bad = new Set();
+  const newestSnap = new Map(); // den nyeste hele kopien av filene per mål, så alderen ikke krever en ny listing
+  const copy = async (from, key, name, target, check) => {
     const data = await from.get(key);
     if (data === null) { stats.skipped++; gone.add(`${name}/${key}`); return null; } // slettet mens kjøringen pågikk
+    // En del med annen sjekksum enn manifestet sier, sendes ikke. Settet merkes ikke hel, og neste kjøring prøver igjen
+    if (check && !check(key, data)) { bad.add(key); return null; }
     const t = `${name}/${target ?? key}${SUFFIX}`;
     await dst.put(t, encrypt(data, config.public_key, t));
     stats.files++;
     stats.bytes += data.length;
     return data.length;
   };
-  for (const s of config.sources) {
+  // Settene som er små og daglige (once, complete), tas for alle kildene før de store kopiene av filene (snapshot), så
+  // en lang kopi av filene i én kilde ikke bruker opp tiden for de andre (Konto og Været kommer med hver natt)
+  const order = config.sources.flatMap((s) => s.sets.map((set) => [s, set])).sort(([, a], [, b]) => (a.kind === "snapshot") - (b.kind === "snapshot"));
+  for (const [s, set] of order) {
     const from = src(s);
-    for (const set of s.sets) {
+    {
       if (stop()) { stats.done = false; break; }
       const before = stats.files;
       if (set.kind === "once") {
@@ -132,14 +145,38 @@ export async function run(config, { src, dst, now = Date.now(), deadline = Infin
         const dirs = [...new Set([...all.keys()].filter((k) => k.endsWith("/" + set.complete)).map((k) => k.slice(0, -set.complete.length)))].sort();
         for (const dir of dirs) {
           if (have.has(`${s.name}/${dir}${set.complete}${SUFFIX}`)) continue;
-          const expected = [...all].filter(([k]) => k.startsWith(dir) && k !== dir + set.complete);
+          // Delene som skal finnes, er de manifestet lister (samme kontroll som ved uthenting, expectedFiles), i tillegg til
+          // det som ligger i mappa. En del manifestet lister, men som mangler i kilden, gir ikke ferdigmerke
+          const mkey = dir + set.complete;
+          const mdata = await from.get(mkey);
+          let listed = null;
+          try { listed = mdata === null ? null : expectedFiles(`${s.name}/${mkey}`, JSON.parse(mdata.toString("utf8"))); } catch { listed = null; }
+          if (listed === null) { stats.failed.push({ source: s.name, set: set.prefix, missing: 1 }); continue; }
+          const want = new Map([...all].filter(([k]) => k.startsWith(dir) && k !== mkey));
+          let absent = 0;
+          const sums = new Map();
+          for (const f of listed) {
+            const k = f.path.slice(s.name.length + 1);
+            if (!all.has(k)) { absent++; continue; }
+            if (f.size !== undefined && all.get(k) !== f.size) { absent++; continue; }
+            if (f.sha256) sums.set(k, f.sha256);
+            want.set(k, all.get(k));
+          }
+          if (absent) { stats.failed.push({ source: s.name, set: set.prefix, missing: absent }); continue; }
+          const expected = [...want];
           const parts = expected.map(([k]) => k).filter((k) => !have.has(`${s.name}/${k}${SUFFIX}`)).sort();
-          if (!(await pool(parts, parallel, (k) => copy(from, k, s.name), stop))) { stats.done = false; break; }
+          const check = (k, data) => !sums.has(k) || createHash("sha256").update(data).digest("hex") === sums.get(k);
+          if (!(await pool(parts, parallel, (k) => copy(from, k, s.name, undefined, check), stop))) { stats.done = false; break; }
           // Merket skrives bare når hver del finnes i målet med riktig størrelse. Ellers prøver neste kjøring igjen
           const got = await dst.list(`${s.name}/${dir}`);
-          const lacking = expected.filter(([k, size]) => got.get(`${s.name}/${k}${SUFFIX}`) !== size + OVERHEAD).length;
+          const lacking = expected.filter(([k, size]) => got.get(`${s.name}/${k}${SUFFIX}`) !== size + OVERHEAD).length + bad.size;
+          bad.clear();
           if (lacking) { stats.failed.push({ source: s.name, set: set.prefix, missing: lacking }); continue; }
-          if ((await copy(from, dir + set.complete, s.name)) === null) stats.failed.push({ source: s.name, set: set.prefix, missing: 1 });
+          const t = `${s.name}/${mkey}${SUFFIX}`;
+          await dst.put(t, encrypt(mdata, config.public_key, t));
+          stats.files++;
+          stats.bytes += mdata.length;
+          have.set(t, mdata.length + OVERHEAD);
         }
       } else {
         const base = `${s.name}/${set.target}/`;
@@ -155,6 +192,7 @@ export async function run(config, { src, dst, now = Date.now(), deadline = Infin
         }
         const days = [...snaps.keys()].sort();
         const lastComplete = days.filter((d) => snaps.get(d).complete).pop();
+        if (lastComplete) newestSnap.set(base, lastComplete);
         const open = days.filter((d) => !snaps.get(d).complete && (!lastComplete || d > lastComplete)).pop();
         // Er den siste hele kopien ny nok, fylles den på med filene som er kommet til siden, så nye spor ikke venter
         // på neste hele kopi. Ellers fortsetter en påbegynt kopi, eller en ny startes. En påbegynt kopi som er så gammel
@@ -181,11 +219,26 @@ export async function run(config, { src, dst, now = Date.now(), deadline = Infin
         const t = `${base}${day}/manifest.json${SUFFIX}`;
         await dst.put(t, encrypt(Buffer.from(manifest), config.public_key, t));
         stats.snapshots++;
+        newestSnap.set(base, day);
       }
       stats.sets.push({ source: s.name, set: set.kind === "snapshot" ? set.target : set.prefix, files: stats.files - before });
     }
   }
-  stats.state = stats.failed.length ? "failed" : stats.done ? "complete" : "partial";
+  // Alderen på den nyeste hele kopien per sett i målet. Er den eldre enn `max_age_days`, er kjøringen failed, så saken
+  // åpnes selv om hver kjøring for seg går bra (for eksempel når tiden går ut før en kilde kommer med)
+  stats.ages = [];
+  for (const [s, set] of order) {
+    if (set.max_age_days === undefined) continue;
+    const name = set.kind === "snapshot" ? set.target : set.prefix;
+    const known = set.kind === "snapshot" ? newestSnap.get(`${s.name}/${set.target}/`) : undefined;
+    const keys = known ? [] : [...(await dst.list(`${s.name}/${set.kind === "snapshot" ? set.target + "/" : set.prefix}`)).keys()];
+    const whole = set.kind === "once" ? keys : keys.filter((k) => k.endsWith(`/${set.kind === "snapshot" ? "manifest.json" : set.complete}${SUFFIX}`));
+    const newest = whole.map((k) => /\d{4}-\d{2}-\d{2}/.exec(k.slice(s.name.length))?.[0]).filter(Boolean).sort().pop() || known || null;
+    const days = newest ? Math.floor((now - Date.parse(newest)) / DAY) : null;
+    stats.ages.push({ source: s.name, set: name, newest, days });
+    if (days === null || days > set.max_age_days) stats.stale = [...(stats.stale || []), { source: s.name, set: name, days }];
+  }
+  stats.state = stats.failed.length || stats.stale?.length ? "failed" : stats.done ? "complete" : "partial";
   return stats;
 }
 
@@ -198,8 +251,10 @@ export function expectedFiles(manifestPath, m) {
   const dir = manifestPath.slice(0, manifestPath.lastIndexOf("/") + 1);
   const out = [];
   for (const k of Array.isArray(m?.keys) ? m.keys : []) out.push({ path: dir + k.key, size: k.size });
-  for (const p of Array.isArray(m?.parts) ? m.parts : []) out.push({ path: `${site}/${p.key}` });
-  for (const t of m?.tables && typeof m.tables === "object" && !Array.isArray(m.tables) ? Object.values(m.tables) : []) for (const p of t?.parts || []) out.push({ path: `${site}/${p.key}` });
+  // Størrelse (`bytes`) og sjekksum (`sha256`) tas med når manifestet har dem (Konto har begge, Været sjekksum)
+  const part = (p) => ({ path: `${site}/${p.key}`, ...(Number.isInteger(p.bytes) ? { size: p.bytes } : {}), ...(typeof p.sha256 === "string" ? { sha256: p.sha256 } : {}) });
+  for (const p of Array.isArray(m?.parts) ? m.parts : []) out.push(part(p));
+  for (const t of m?.tables && typeof m.tables === "object" && !Array.isArray(m.tables) ? Object.values(m.tables) : []) for (const p of t?.parts || []) out.push(part(p));
   return out;
 }
 
@@ -268,7 +323,9 @@ async function main(argv) {
   const stats = await run(config, { src, dst: target("OFFSITE_ACCESS_KEY_ID", "OFFSITE_SECRET_ACCESS_KEY"), deadline: started + config.max_minutes * 6e4 });
   for (const s of stats.sets) console.log(`${s.source} ${s.set}: ${s.files} filer`);
   console.log(`Kopiert ${stats.files} filer (${mb(stats.bytes)}), ${stats.snapshots} hele kopier av filene, på ${Math.round((Date.now() - started) / 6e4)} min.${stats.done ? "" : " Tiden gikk ut, resten tas neste gang."}`);
-  for (const f of stats.failed) console.error(`${f.source} ${f.set}: ${f.missing} filer mangler i målet, kopien er ikke merket hel`);
+  for (const f of stats.failed) console.error(`${f.source} ${f.set}: ${f.missing} filer mangler eller stemmer ikke med manifestet, kopien er ikke merket hel`);
+  for (const a of stats.ages) console.log(`${a.source} ${a.set}: nyeste hele kopi ${a.newest ?? "mangler"}${a.days === null ? "" : ` (${a.days} d)`}`);
+  for (const a of stats.stale || []) console.error(`${a.source} ${a.set}: den nyeste hele kopien i målet er ${a.days === null ? "ikke der" : `${a.days} dager gammel`}, over grensen i offsite.json`);
   if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `state=${stats.state}\n`);
   return stats.state === "failed" ? 1 : 0;
 }

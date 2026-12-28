@@ -1,15 +1,16 @@
 name: Kopi utenfor Cloudflare
 
-# Kopierer sikkerhetskopiene i R2 (flights-backup, wx-backup) kryptert til en bøtte hos en annen leverandør, hver natt
+# Kopierer sikkerhetskopiene i R2 (flights-backup, wx-backup, account-backup) kryptert til en bøtte hos en annen leverandør, hver natt
 # (scripts/offsite.mjs, offsite.json, docs/offsite.md, beslutning 0003). Tokenet mot R2 kan bare lese de to bøttene, og
 # nøkkelen hos leverandøren kan bare liste og skrive: jobben kan verken lese, endre eller slette kopiene der. Filene
 # krypteres for eierens offentlige nøkkel før de sendes. Loggen har bare antall og størrelser.
 # Hoppes over til variabelen OFFSITE_ENABLED er satt til true. Feiler kopieringen, holdes én sak åpen til en kjøring
-# blir hel (state=complete). En kjøring der tiden gikk ut (partial), lukker ikke saken.
+# blir hel (state=complete). En kjøring der tiden gikk ut (partial), lukker ikke saken. Er den nyeste hele kopien av et
+# sett eldre enn max_age_days i offsite.json, er kjøringen failed, så saken åpnes også når tiden går ut natt etter natt.
 
 on:
   schedule:
-    - cron: "17 2 * * *" # hver natt 02:17 UTC, etter flights-kopien kl. 00:17
+    - cron: "17 4 * * *" # hver natt 04:17 UTC, etter dagskopien i Flylogg (00:17) og Konto (03:17), så Konto er fra samme natt
   workflow_dispatch:
 
 permissions: {}

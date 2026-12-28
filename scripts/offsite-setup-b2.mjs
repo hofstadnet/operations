@@ -40,7 +40,7 @@ function ensureEnvironment() {
   return true;
 }
 
-async function main([name]) {
+async function main([name, ...flags]) {
   const { B2_KEY_ID: id, B2_KEY: key } = process.env;
   if (!name || !/^[a-z0-9-]{6,50}$/.test(name) || !id || !key) {
     console.error("Bruk: sett B2_KEY_ID og B2_KEY (hovednøkkelen), og kjør node scripts/offsite-setup-b2.mjs <bøttenavn>");
@@ -85,11 +85,20 @@ async function main([name]) {
   }
   console.log(`Nøkkelen ${keyName} er lagt inn i miljøet ${ENV} i ${REPO}.`);
 
+  // Nøkkelparet lages bare første gang, eller med --new-key. En ny kjøring for å reparere bøtta eller nøkkelen for jobben
+  // skal ikke bytte nøkkel midt i kopiene: da kreves to private nøkler for å lese dem, og den gamle kan være borte.
+  const target = { target: { endpoint: auth.s3ApiUrl, region, bucket: name } };
+  if (config.public_key && !flags.includes("--new-key")) {
+    console.log("\nNøkkelparet er det samme som før (public_key i offsite.json). Et nytt lages bare med --new-key.");
+    console.log(JSON.stringify(target, null, 2));
+    return 0;
+  }
   const keys = generateKeys();
   console.log("\nDette skal i offsite.json (ingenting hemmelig, send det gjerne i tråden):");
-  console.log(JSON.stringify({ target: { endpoint: auth.s3ApiUrl, region, bucket: name }, public_key: keys.publicKey }, null, 2));
+  console.log(JSON.stringify({ ...target, public_key: keys.publicKey }, null, 2));
   console.log("\nDen private nøkkelen. Lagre den i passordbehandleren nå. Den vises ikke igjen, og uten den kan kopien ikke leses:");
   console.log(keys.privateKey);
+  if (config.public_key) console.log(`\nBehold den gamle private nøkkelen i ${config.keep_days} dager til: kopiene som er tatt før byttet, er låst med den.`);
   return 0;
 }
 

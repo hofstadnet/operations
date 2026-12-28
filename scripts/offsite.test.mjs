@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { decrypt, encrypt, generateKeys, isPublicKey } from "./offsite-crypto.mjs";
-import { expectedFiles, ready, restore, run, SUFFIX, validateConfig } from "./offsite.mjs";
+import { expectedFiles, ready, restore, restoreProblems, run, SUFFIX, sumKey, validateConfig } from "./offsite.mjs";
 import { bucket, parseList, sign } from "./s3.mjs";
 
 const real = JSON.parse(readFileSync(new URL("../offsite.json", import.meta.url), "utf8"));
@@ -181,7 +181,7 @@ test("gjenopprettingen dekrypterer til navnene fra kilden", async () => {
   dst.m.set("../ut" + SUFFIX, encrypt(Buffer.from("x"), k.publicKey, "../ut" + SUFFIX));
   const dir = mkdtempSync(join(tmpdir(), "offsite-"));
   try {
-    assert.deepEqual(await restore({ dst, prefix: "flights/", dir, privateKey: k.privateKey }), { files: 1, manifests: 0, missing: 0 });
+    assert.deepEqual(await restore({ dst, prefix: "flights/", dir, privateKey: k.privateKey }), { files: 1, manifests: 0, missing: 0, mismatch: 0 });
     assert.equal(readFileSync(join(dir, "flights/db/2026-12-24.json.gz"), "utf8"), "dag 1");
     await assert.rejects(restore({ dst, prefix: "", dir, privateKey: k.privateKey }), /Ugyldig filnavn/);
   } finally {
@@ -249,7 +249,7 @@ test("gjenopprettingen finner filer som manifestene lister, men som mangler", as
   put("flights/ext/2026-12-20/ext_flights/0000.ndjson.gz", "del");
   const dir = mkdtempSync(join(tmpdir(), "offsite-"));
   try {
-    assert.deepEqual(await restore({ dst, prefix: "", dir, privateKey: k.privateKey }), { files: 5, manifests: 3, missing: 2 }, "ett spor og én del i Været mangler");
+    assert.deepEqual(await restore({ dst, prefix: "", dir, privateKey: k.privateKey }), { files: 5, manifests: 3, missing: 2, mismatch: 0 }, "ett spor og én del i Været mangler");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -313,4 +313,56 @@ test("de små settene i alle kildene tas før kopien av filene, og for gamle kop
   assert.deepEqual(s.stale, [{ source: "wx", set: "backup/", days: null }]);
   assert.deepEqual(s.ages.find((a) => a.source === "account"), { source: "account", set: "backup/", newest: "2026-12-26", days: 0 });
   assert.ok(validateConfig({ ...c, sources: [{ ...c.sources[2], sets: [{ ...c.sources[2].sets[0], max_age_days: 0 }] }] }).some((e) => e.includes("max_age_days")));
+});
+
+test("en kopi som fortsetter etter at kilden er endret, tar delen på nytt og kan hentes ut hel (F08)", async () => {
+  const k = generateKeys();
+  const a = "backup/2026-12-20/a.json", b = "backup/2026-12-20/b.json", mkey = "backup/2026-12-20/manifest.json";
+  const sha = (x) => createHash("sha256").update(x).digest("hex");
+  const wx = fake({ [a]: "versjon 1", [b]: "del b", [mkey]: JSON.stringify({ parts: [{ key: a, sha256: sha("versjon 1") }, { key: b, sha256: sha("del b") }] }) });
+  const dst = fake();
+  const src = (s) => (s.name === "wx" ? wx : fake());
+  const now = Date.parse("2026-12-26T03:00:00Z");
+  // Tiden går ut etter første del: a er kopiert, b ikke
+  let out = false;
+  const put = dst.put.bind(dst);
+  dst.put = async (key, v) => { await put(key, v); if (key === `wx/${a}${SUFFIX}`) out = true; };
+  const s1 = await run(config(k), { src, dst, now, parallel: 1, deadline: 1, clock: () => (out ? 2 : 0) });
+  dst.put = put;
+  assert.equal(s1.done, false);
+  assert.ok(dst.m.has(`wx/${a}${SUFFIX}`) && !dst.m.has(`wx/${b}${SUFFIX}`));
+  assert.ok(dst.m.has(sumKey("wx", a, sha("versjon 1"))));
+  // Kilden lager delen på nytt med samme navn og samme lengde
+  wx.m.set(a, Buffer.from("versjon 2"));
+  wx.m.set(mkey, Buffer.from(JSON.stringify({ parts: [{ key: a, sha256: sha("versjon 2") }, { key: b, sha256: sha("del b") }] })));
+  assert.equal((await run(config(k), { src, dst, now: now + DAY })).state, "complete");
+  const dir = mkdtempSync(join(tmpdir(), "offsite-"));
+  try {
+    const r = await restore({ dst, prefix: "wx/", dir, privateKey: k.privateKey });
+    assert.deepEqual(r, { files: 3, manifests: 1, missing: 0, mismatch: 0 });
+    assert.deepEqual(restoreProblems(r), []);
+    assert.equal(readFileSync(join(dir, "wx", a), "utf8"), "versjon 2");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("uthentingen stopper en del med feil sjekksum, og et tomt mål er ikke en vellykket uthenting (F08)", async () => {
+  const k = generateKeys();
+  const dst = fake();
+  const put = (name, body) => dst.m.set(name + SUFFIX, encrypt(Buffer.from(body), k.publicKey, name + SUFFIX));
+  put("wx/backup/d/manifest.json", JSON.stringify({ parts: [{ key: "backup/d/a", sha256: createHash("sha256").update("riktig").digest("hex") }] }));
+  put("wx/backup/d/a", "endret");
+  const dir = mkdtempSync(join(tmpdir(), "offsite-"));
+  try {
+    const r = await restore({ dst, prefix: "wx/", dir, privateKey: k.privateKey });
+    assert.equal(r.mismatch, 1);
+    assert.match(restoreProblems(r).join("\n"), /sjekksummen/);
+    const empty = await restore({ dst: fake(), prefix: "wx/", dir, privateKey: k.privateKey });
+    assert.deepEqual(empty, { files: 0, manifests: 0, missing: 0, mismatch: 0 });
+    assert.match(restoreProblems(empty).join("\n"), /Fant ingen filer/);
+    assert.match(restoreProblems({ files: 2, manifests: 0, missing: 0, mismatch: 0 }).join("\n"), /ingen manifester/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

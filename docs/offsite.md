@@ -22,7 +22,9 @@ så en lang kopi av filene ikke bruker opp tiden (`max_minutes`) for Været og K
 
 For en ukekopi (`complete`) leses manifestet i kilden først. Hver del det lister, må finnes i kilden med samme størrelse
 og sjekksum (når manifestet har dem), og komme fram til målet med riktig størrelse, før manifestet skrives i målet. Ellers
-blir settet ikke merket hel, og neste natt prøver igjen.
+blir settet ikke merket hel, og neste natt prøver igjen. Målet kan bare listes, ikke leses, så sjekksummen til hver del
+som er kopiert, står i navnet på en tom fil ved siden av den (`<del>.sha256-<sum>`). Er delen endret i kilden siden den ble
+kopiert (en kopi som fortsatte neste natt), kopieres den på nytt før settet merkes hel.
 
 Hvert sett har en største alder (`max_age_days`) for den nyeste hele kopien i målet: 2 dager for Konto, 3 for dagskopiene
 i Flylogg, 10 for ukekopiene og 40 for kopien av filene. Over grensen er kjøringen `failed`, og loggen viser alderen per sett.
@@ -64,7 +66,9 @@ de samme reglene.
    ```
 
    Skriptet lager miljøet `offsite` i GitHub hvis det mangler, bøtta, nøkkelen for jobben (legges i miljøet) og
-   nøkkelparet. Det kan kjøres på nytt: bøtta brukes igjen, og en gammel nøkkel for jobben slettes. Lagre den private nøkkelen i
+   nøkkelparet. Det kan kjøres på nytt: bøtta brukes igjen, og en gammel nøkkel for jobben slettes. Nøkkelparet lages bare
+   når `public_key` mangler i `offsite.json`, eller med `--new-key`, så en reparasjon ikke bytter nøkkel midt i kopiene.
+   Etter et bytte trengs den gamle private nøkkelen til kopiene fra før byttet er slettet (`keep_days`). Lagre den private nøkkelen i
    passordbehandleren med en gang. Slett deretter hovednøkkelen i B2, eller la den ligge bare i passordbehandleren.
 5. Legg inn R2-tokenet fra steg 3:
 
@@ -90,8 +94,10 @@ node scripts/offsite.mjs --restore flights/db/ D:\gjenoppretting
 ```
 
 Filene får de samme navnene som i R2-bøttene, under `<side>/`. Til slutt avstemmes de mot hvert `manifest.json` som ble
-hentet (sporene og bildene, ukekopiene i Været og klubbdataene). Mangler en fil eller har feil størrelse, sier skriptet
-hvor mange og avslutter med feil: da er kopien ikke klar til bruk. Derfra går gjenopprettingen som i flights
+hentet (sporene og bildene, ukekopiene i Været og klubbdataene). Mangler en fil, har den feil størrelse eller en annen
+sjekksum enn manifestet sier (Konto, Været og klubbdataene fra 28.12.2026), sier skriptet hvor mange og avslutter med feil:
+da er kopien ikke klar til bruk. Det samme gjelder når prefikset ikke gir noen filer eller ingen manifester, så en
+skrivefeil i prefikset eller feil nøkkel ikke ser ut som en vellykket uthenting. Derfra går gjenopprettingen som i flights
 (`scripts/restore.mjs`, `docs/funksjoner.md`) og wx (`restore()` i `src/backup.js`). For en hel kopi av filene: velg
 den nyeste `flights/files/<dag>/` som har `manifest.json`.
 

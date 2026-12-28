@@ -71,6 +71,11 @@
       "hofstadnet-status": {
         "repository_selection": "selected",
         "permissions": { "contents": "write", "issues": "write", "metadata": "read" }
+      },
+      "hofstadnet-token-rotator": {
+        "_about": "Fornyeren av tokenene (token-rotator, scripts/setup.ps1 lager den fra et manifest): skriver de fornyede tokenene i miljøene i repoene i tokens.json.",
+        "repository_selection": "selected",
+        "permissions": { "environments": "write", "metadata": "read" }
       }
     },
     "variables": {},
@@ -359,8 +364,8 @@
           "secrets": ["CLOUDFLARE_API_TOKEN", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
         },
         "production": {
-          "_about": "Publisering av Workeren (jobben deploy i worker.yml). Bare main, uten godkjenning, og bare etter jobben origin. Deploytokenet, lesetokenet som finner databasen og Access-appen, e-postadressen til eieren, og tokenet som leser loggene til Workerne for Avansert (CF_ANALYTICS_TOKEN).",
-          "secrets": ["CF_ANALYTICS_TOKEN", "CLOUDFLARE_API_TOKEN_READ", "CLOUDFLARE_DEPLOY_TOKEN", "OWNER_EMAIL"]
+          "_about": "Publisering av Workeren (jobben deploy i worker.yml). Bare main, uten godkjenning, og bare etter jobben origin. Deploytokenet, lesetokenet som finner databasen og Access-appen, e-postadressen til eieren, og tokenet som leser loggene til Workerne for Avansert (CF_ANALYTICS_TOKEN). ROTATION_REPORT_KEY: nøkkelen rapportene fra fornyeren av tokenene signeres med (token-rotator, scripts/setup.ps1).",
+          "secrets": ["CF_ANALYTICS_TOKEN", "CLOUDFLARE_API_TOKEN_READ", "CLOUDFLARE_DEPLOY_TOKEN", "OWNER_EMAIL", "ROTATION_REPORT_KEY"]
         }
       },
       "pages": {

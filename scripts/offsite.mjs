@@ -98,6 +98,9 @@ export function ready(c, env) {
 const dayOf = (t) => new Date(t).toISOString().slice(0, 10);
 const isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 
+/** Den tomme filen i målet som sier hvilken sjekksum en kopiert del hadde (målet kan listes, ikke leses). */
+export const sumKey = (name, key, sha) => `${name}/${key}.sha256-${sha}`;
+
 /** Kjører oppgavene med høyst `n` samtidig, og stopper å starte nye når `stop()` sier det. */
 async function pool(items, n, work, stop) {
   let i = 0;
@@ -164,12 +167,22 @@ export async function run(config, { src, dst, now = Date.now(), deadline = Infin
           }
           if (absent) { stats.failed.push({ source: s.name, set: set.prefix, missing: absent }); continue; }
           const expected = [...want];
-          const parts = expected.map(([k]) => k).filter((k) => !have.has(`${s.name}/${k}${SUFFIX}`)).sort();
+          // Målet kan bare listes, ikke leses. Sjekksummen til det som er kopiert, står derfor i navnet på en tom fil ved
+          // siden av delen (sumKey). En del uten den riktige, kopieres på nytt, så en kopi som fortsetter etter at kilden er
+          // endret, ikke beholder den gamle delen
+          const sumOk = (k) => !sums.has(k) || have.has(sumKey(s.name, k, sums.get(k)));
+          const parts = expected.map(([k]) => k).filter((k) => !have.has(`${s.name}/${k}${SUFFIX}`) || !sumOk(k)).sort();
           const check = (k, data) => !sums.has(k) || createHash("sha256").update(data).digest("hex") === sums.get(k);
-          if (!(await pool(parts, parallel, (k) => copy(from, k, s.name, undefined, check), stop))) { stats.done = false; break; }
-          // Merket skrives bare når hver del finnes i målet med riktig størrelse. Ellers prøver neste kjøring igjen
+          const copyPart = async (k) => {
+            if ((await copy(from, k, s.name, undefined, check)) === null || !sums.has(k)) return;
+            const m = sumKey(s.name, k, sums.get(k));
+            await dst.put(m, Buffer.alloc(0));
+            have.set(m, 0);
+          };
+          if (!(await pool(parts, parallel, copyPart, stop))) { stats.done = false; break; }
+          // Merket skrives bare når hver del finnes i målet med riktig størrelse og sjekksum. Ellers prøver neste kjøring igjen
           const got = await dst.list(`${s.name}/${dir}`);
-          const lacking = expected.filter(([k, size]) => got.get(`${s.name}/${k}${SUFFIX}`) !== size + OVERHEAD).length + bad.size;
+          const lacking = expected.filter(([k, size]) => got.get(`${s.name}/${k}${SUFFIX}`) !== size + OVERHEAD || (sums.has(k) && !got.has(sumKey(s.name, k, sums.get(k))))).length + bad.size;
           bad.clear();
           if (lacking) { stats.failed.push({ source: s.name, set: set.prefix, missing: lacking }); continue; }
           const t = `${s.name}/${mkey}${SUFFIX}`;
@@ -272,8 +285,9 @@ export async function restore({ dst, prefix, dir, privateKey }) {
     writeFileSync(out, decrypt(blob, privateKey, k));
     n++;
   }
-  // Avstemmer mot manifestene: en kopi der en del mangler eller har feil størrelse, er ikke klar til bruk
-  let missing = 0, manifests = 0;
+  // Avstemmer mot manifestene: en kopi der en del mangler, har feil størrelse eller annen sjekksum enn manifestet sier
+  // (når det har en), er ikke klar til bruk. Det gjelder også en del som ble kopiert før kilden endret seg
+  let missing = 0, manifests = 0, mismatch = 0;
   for (const k of keys) {
     const rel = k.slice(0, -SUFFIX.length);
     if (!rel.endsWith("/manifest.json")) continue;
@@ -282,10 +296,22 @@ export async function restore({ dst, prefix, dir, privateKey }) {
     manifests++;
     for (const f of expectedFiles(rel, JSON.parse(readFileSync(file, "utf8")))) {
       const p = resolve(root, f.path);
-      if (!p.startsWith(root + sep) || !existsSync(p) || (f.size !== undefined && statSync(p).size !== f.size)) missing++;
+      if (!p.startsWith(root + sep) || !existsSync(p) || (f.size !== undefined && statSync(p).size !== f.size)) { missing++; continue; }
+      if (f.sha256 && createHash("sha256").update(readFileSync(p)).digest("hex") !== f.sha256) mismatch++;
     }
   }
-  return { files: n, manifests, missing };
+  return { files: n, manifests, missing, mismatch };
+}
+
+/** Hvorfor en uthenting ikke er klar til bruk, som linjer til loggen. Tom liste: klar. Ingen filer eller ingen manifester
+ *  (feil prefiks, tomt mål, feil nøkkel til målet) er også en feil, ikke en vellykket uthenting av ingenting. */
+export function restoreProblems(r) {
+  const out = [];
+  if (!r.files) out.push("Fant ingen filer under prefikset. Sjekk prefikset og nøkkelen til målet.");
+  else if (!r.manifests) out.push("Fant ingen manifester, så ingen hel kopi kan kontrolleres. Hent en mappe med manifest.json.");
+  if (r.missing) out.push(`${r.missing} filer som manifestene lister, mangler eller har feil størrelse. Kopien er ikke klar til bruk.`);
+  if (r.mismatch) out.push(`${r.mismatch} filer stemmer ikke med sjekksummen i manifestet. Kopien er ikke klar til bruk.`);
+  return out;
 }
 
 const mb = (b) => (b / 1e6).toFixed(1) + " MB";
@@ -309,8 +335,7 @@ async function main(argv) {
     if (!prefix || !dir || !env.OFFSITE_PRIVATE_KEY) { console.error("Bruk: OFFSITE_PRIVATE_KEY=… node scripts/offsite.mjs --restore <prefiks> <mappe>"); return 1; }
     const r = await restore({ dst: target("OFFSITE_ACCESS_KEY_ID", "OFFSITE_SECRET_ACCESS_KEY"), prefix, dir, privateKey: env.OFFSITE_PRIVATE_KEY });
     console.log(`${r.files} filer hentet og dekryptert til ${dir}, kontrollert mot ${r.manifests} manifester`);
-    if (r.missing) { console.error(`${r.missing} filer som manifestene lister, mangler eller har feil størrelse. Kopien er ikke klar til bruk.`); return 1; }
-    return 0;
+    return restoreProblems(r).reduce((code, line) => { console.error(line); return 1; }, 0);
   }
   const missing = ready(config, env);
   if (missing.length) { console.error("Mangler: " + missing.join(", ")); return 1; }

@@ -10,9 +10,9 @@
       "endpoint": "https://b055719a9337c9d844c7b41ee78fcad9.r2.cloudflarestorage.com",
       "bucket": "flights-backup",
       "sets": [
-        { "kind": "once", "prefix": "db/" },
-        { "kind": "complete", "prefix": "ext/", "complete": "manifest.json" },
-        { "kind": "snapshot", "target": "files", "prefixes": ["t/", "img/", "x/", "raw/"], "exclude_marked": "gone/", "every_days": 28 }
+        { "kind": "once", "prefix": "db/", "max_age_days": 3 },
+        { "kind": "complete", "prefix": "ext/", "complete": "manifest.json", "max_age_days": 10 },
+        { "kind": "snapshot", "target": "files", "prefixes": ["t/", "img/", "x/", "raw/"], "exclude_marked": "gone/", "every_days": 28, "max_age_days": 40 }
       ]
     },
     {
@@ -20,7 +20,7 @@
       "endpoint": "https://b055719a9337c9d844c7b41ee78fcad9.r2.cloudflarestorage.com",
       "bucket": "wx-backup",
       "sets": [
-        { "kind": "complete", "prefix": "backup/", "complete": "manifest.json" }
+        { "kind": "complete", "prefix": "backup/", "complete": "manifest.json", "max_age_days": 10 }
       ]
     },
     {
@@ -28,7 +28,7 @@
       "endpoint": "https://b055719a9337c9d844c7b41ee78fcad9.r2.cloudflarestorage.com",
       "bucket": "account-backup",
       "sets": [
-        { "kind": "complete", "prefix": "backup/", "complete": "manifest.json" }
+        { "kind": "complete", "prefix": "backup/", "complete": "manifest.json", "max_age_days": 2 }
       ]
     }
   ]

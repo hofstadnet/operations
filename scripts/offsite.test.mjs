@@ -1,5 +1,6 @@
 // Tester for kopien utenfor Cloudflare (offsite.mjs, offsite-crypto.mjs, s3.mjs), uten nettverk: node --test scripts/
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,11 +23,13 @@ function fake(initial = {}, { writeOnly = false } = {}) {
   };
 }
 
+// Uten grensene for alder (max_age_days), som testes for seg
+const noAge = (sets) => sets.map(({ max_age_days, ...set }) => set);
 const config = (keys, over = {}) => ({
   ...real, target: { endpoint: "https://s3.example.invalid", region: "eu", bucket: "kopi" }, public_key: keys.publicKey, ...over,
   sources: [
-    { name: "flights", endpoint: "https://r2.example.invalid", bucket: "flights-backup", sets: real.sources[0].sets },
-    { name: "wx", endpoint: "https://r2.example.invalid", bucket: "wx-backup", sets: real.sources[1].sets },
+    { name: "flights", endpoint: "https://r2.example.invalid", bucket: "flights-backup", sets: noAge(real.sources[0].sets) },
+    { name: "wx", endpoint: "https://r2.example.invalid", bucket: "wx-backup", sets: noAge(real.sources[1].sets) },
   ],
 });
 
@@ -251,4 +254,63 @@ test("gjenopprettingen finner filer som manifestene lister, men som mangler", as
     rmSync(dir, { recursive: true, force: true });
   }
   assert.deepEqual(expectedFiles("wx/backup/d/manifest.json", { parts: [{ key: "backup/d/x" }] }), [{ path: "wx/backup/d/x" }]);
+});
+
+test("en del manifestet lister, men som mangler i kilden fra starten, gir ikke ferdigmerke (T13)", async () => {
+  const k = generateKeys();
+  const a = "backup/2026-12-20/a.json", b = "backup/2026-12-20/b.json";
+  const manifest = JSON.stringify({ parts: [{ key: a }, { key: b }] });
+  const wx = fake({ [a]: "del a", "backup/2026-12-20/manifest.json": manifest });
+  const dst = fake({}, { writeOnly: true });
+  const src = (s) => (s.name === "wx" ? wx : fake());
+  const now = Date.parse("2026-12-26T03:00:00Z");
+  const s1 = await run(config(k), { src, dst, now });
+  assert.equal(s1.state, "failed");
+  assert.deepEqual(s1.failed, [{ source: "wx", set: "backup/", missing: 1 }]);
+  assert.ok(!dst.m.has("wx/backup/2026-12-20/manifest.json.hn1"), "ikke merket hel uten b");
+  wx.m.set(b, Buffer.from("del b"));
+  const s2 = await run(config(k), { src, dst, now: now + DAY });
+  assert.equal(s2.state, "complete");
+  assert.ok(dst.m.has(`wx/${b}.hn1`) && dst.m.has("wx/backup/2026-12-20/manifest.json.hn1"), "neste kjøring reparerer");
+});
+
+test("en del med annen størrelse eller sjekksum enn manifestet, sendes ikke og gir ikke ferdigmerke", async () => {
+  const k = generateKeys();
+  const a = "backup/2026-12-20/a.json";
+  const sha = createHash("sha256").update("riktig").digest("hex");
+  for (const part of [{ key: a, sha256: sha }, { key: a, bytes: 99 }]) {
+    const wx = fake({ [a]: "endret", "backup/2026-12-20/manifest.json": JSON.stringify({ parts: [part] }) });
+    const dst = fake({}, { writeOnly: true });
+    const s = await run(config(k), { src: (x) => (x.name === "wx" ? wx : fake()), dst, now: Date.parse("2026-12-26T03:00:00Z") });
+    assert.equal(s.state, "failed");
+    assert.ok(!dst.m.has("wx/backup/2026-12-20/manifest.json.hn1"));
+  }
+});
+
+test("et manifest som ikke kan leses, gir ikke ferdigmerke", async () => {
+  const k = generateKeys();
+  const wx = fake({ "backup/2026-12-20/a.json": "a", "backup/2026-12-20/manifest.json": "ikke json" });
+  const dst = fake({}, { writeOnly: true });
+  const s = await run(config(k), { src: (x) => (x.name === "wx" ? wx : fake()), dst, now: Date.parse("2026-12-26T03:00:00Z") });
+  assert.equal(s.state, "failed");
+  assert.ok(!dst.m.has("wx/backup/2026-12-20/manifest.json.hn1"));
+});
+
+test("de små settene i alle kildene tas før kopien av filene, og for gamle kopier gir failed (T21)", async () => {
+  const k = generateKeys();
+  const flights = fake(Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`t/u/${i}.igc`, "spor"])));
+  const account = fake({ "backup/2026-12-26/people.json": "[]", "backup/2026-12-26/manifest.json": JSON.stringify({ parts: [{ key: "backup/2026-12-26/people.json" }] }) });
+  const c = config(k);
+  c.sources = [...c.sources, { name: "account", endpoint: "https://r2.example.invalid", bucket: "account-backup", sets: [{ kind: "complete", prefix: "backup/", complete: "manifest.json", max_age_days: 2 }] }];
+  c.sources[1].sets = [{ ...c.sources[1].sets[0], max_age_days: 9 }];
+  const dst = fake({}, { writeOnly: true });
+  let t = 0;
+  // Tiden går ut midt i kopien av filene i Flylogg, som står først i lista
+  const s = await run(c, { src: (x) => (x.name === "account" ? account : x.name === "wx" ? fake() : flights), dst, now: Date.parse("2026-12-26T05:00:00Z"), deadline: 30, clock: () => t++, parallel: 1 });
+  assert.ok(dst.m.has("account/backup/2026-12-26/manifest.json.hn1"), "Konto kom med selv om tiden gikk ut");
+  assert.ok(dst.m.size < 53, "tiden gikk ut i kopien av filene");
+  assert.equal(s.state, "failed", "Været har ingen hel kopi i målet");
+  assert.deepEqual(s.stale, [{ source: "wx", set: "backup/", days: null }]);
+  assert.deepEqual(s.ages.find((a) => a.source === "account"), { source: "account", set: "backup/", newest: "2026-12-26", days: 0 });
+  assert.ok(validateConfig({ ...c, sources: [{ ...c.sources[2], sets: [{ ...c.sources[2].sets[0], max_age_days: 0 }] }] }).some((e) => e.includes("max_age_days")));
 });

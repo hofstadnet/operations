@@ -27,6 +27,7 @@ navn.
 | `.github/workflows/scorecard.yml` | OpenSSF Scorecard hver mandag |
 | `.github/workflows/dependabot-automerge.yml` | Slår på auto-merge for patch- og minor-oppdateringer av Actions fra Dependabot |
 | `docs/ecosystem.md` | Alle sidene i hofstadnet: repo, Worker, data, bindinger, innlogging og hvem som eier det delte |
+| `docs/restore-drill.md`, `scripts/restore-drill.mjs` | Øvelse i gjenoppretting: kopiene til testdatabaser og kopien utenfor Cloudflare tilbake, med tider, hvor gamle data som mistes og resultatene |
 | `docs/rebuild.md` | Rekkefølgen for å bygge opp hofstadnet, Cloudflare og tjenestene rundt på nytt, og hva som må gjøres for hånd |
 | `docs/architecture.md` | Hvordan kontrollene og skriptene henger sammen, med diagrammer |
 | `docs/decisions/` | Beslutningsnotater |

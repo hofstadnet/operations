@@ -101,6 +101,9 @@ skrivefeil i prefikset eller feil nøkkel ikke ser ut som en vellykket uthenting
 (`scripts/restore.mjs`, `docs/funksjoner.md`) og wx (`restore()` i `src/backup.js`). For en hel kopi av filene: velg
 den nyeste `flights/files/<dag>/` som har `manifest.json`.
 
+For å øve uten å lese inn noe: `scripts/restore-drill.mjs` henter de nyeste hele kopiene, kontrollerer dem og sletter
+mappa etterpå ([restore-drill.md](restore-drill.md)).
+
 ## Når jobben feiler
 
 Hver kjøring ender i én av tre tilstander:

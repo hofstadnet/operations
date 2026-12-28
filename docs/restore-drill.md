@@ -1,0 +1,85 @@
+# Øvelse i gjenoppretting
+
+En sikkerhetskopi er bare verdt noe hvis den kan leses inn igjen. Øvelsen viser at kopiene av Flylogg, Konto og Været
+kan hentes tilbake til egne testdatabaser, hvor lang tid det tar, og hvor gamle data som mistes. Den rører aldri
+databasene, bøttene eller hemmelighetene i drift: den leser kopiene og leser fra driften for å sammenligne, og skriver bare
+i testdatabaser som lages for øvelsen og slettes etterpå.
+
+Øvelsen gjøres etter hver endring i hvordan kopiene lages, og ellers én gang i kvartalet.
+
+## Hvor gamle data som mistes, og hvor lang tid det tar
+
+| Data | Kopi | Mister høyst | Tid å lese inn (28.12.2026) |
+|---|---|---|---|
+| Flylogg, brukertabellene (`flights-backup` `db/`) | Hver natt kl. 00:17 UTC | Ett døgn. For feil i drift er tidsreisen i D1 bedre (30 dager tilbake, på minuttet): `wrangler d1 time-travel restore` | 5 s (853 turer) |
+| Flylogg, klubbdataene (`flights-backup` `ext/`) | Hver uke | En uke. Det som mangler, hentes inn igjen fra kilden | Ca. 17 min (759 244 turer) |
+| Flylogg, spor og bilder (`t/`, `img/`, `x/`, `raw/`) | Fortløpende | Det som kom etter siste kjøring | Ikke øvd: filene kopieres byte for byte |
+| Konto (`account-backup`) | Hver natt kl. 03:17 UTC | Ett døgn | 6 s |
+| Været (`wx-backup`) | Hver uke | En uke av målingene. Målingene fra de åpne kildene kan hentes inn igjen | Ca. 4 min (kopien fra 25.12.) |
+| Kopien utenfor Cloudflare | Hver natt kl. 04:17 UTC | Det samme som over, pluss natten fram til kopieringen | Ca. 1 min for alt unntatt sporene (ca. 45 MB) |
+
+## Del 1: kopien i Cloudflare til testdatabaser
+
+For hver database:
+
+1. Lag en tom testdatabase, for eksempel `restore-drill-flights`. Bruk aldri navnet på en database i drift.
+2. Les den nyeste hele kopien med skriptet i repoet til tjenesten, og kjør SQL-en mot testdatabasen:
+   - Flylogg: `node scripts/restore.mjs <dag>.json.gz > drill.sql` (brukertabellene) og `--plan` for klubbdataene
+     (`docs/funksjoner.md` i flights). Indeksene er med i kopien.
+   - Konto: `node scripts/restore.mjs <mappe> drill.sql --behold-tokener --med-tilganger` (README i account). Tabellene
+     lages med skjemaet i `src/store.js` først, fordi kopien ikke har det.
+   - Været: `restore()` i `src/backup.js` i wx, mot en testbase.
+3. Kontroller testdatabasen (`PRAGMA quick_check`), tell radene per tabell, og sammenlign rad for rad med driften:
+   SHA-256 av hver rad i begge, så ingen innhold trenger å vises. Rader som er endret etter at kopien ble laget, er
+   ventet. Alt annet er en feil.
+4. Slett testdatabasene.
+
+Rapporten fra øvelsen har bare antall, tider og kolonnenavn, aldri innhold.
+
+## Del 2: kopien utenfor Cloudflare
+
+Gjøres av eieren, fordi bare eieren har den private nøkkelen. Skriptet henter den nyeste hele kopien av Konto,
+brukertabellene og klubbdataene i Flylogg og Været, dekrypterer den til en mappe, kontrollerer hver del mot manifestet,
+teller radene og skriver et fingeravtrykk per sett. Mappa slettes til slutt. Med hovednøkkelen hos Backblaze lager
+skriptet selv en lesenøkkel bare for bøtta, som gjelder i én time og slettes etterpå.
+
+I `D:\git\hofstadnet\operations` (oppdatert fra `main`), i Windows PowerShell:
+
+```powershell
+cd D:\git\hofstadnet\operations
+git switch main
+git pull
+$hemmelig = { param($tekst) [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR((Read-Host $tekst -AsSecureString))) }
+$env:B2_KEY_ID = Read-Host "keyID for hovednøkkelen i Backblaze"
+$env:B2_KEY = & $hemmelig "applicationKey for hovednøkkelen"
+$env:OFFSITE_PRIVATE_KEY = & $hemmelig "hn1priv fra passordbehandleren"
+node scripts/restore-drill.mjs D:\gjenoppretting-ovelse
+Remove-Item Env:B2_KEY_ID, Env:B2_KEY, Env:OFFSITE_PRIVATE_KEY
+```
+
+Uten hovednøkkelen: lag en nøkkel under Application Keys med «Read Only», bare for bøtta `hofstadnet-offsite`, sett
+`OFFSITE_ACCESS_KEY_ID` og `OFFSITE_SECRET_ACCESS_KEY` i stedet for `B2_KEY_ID` og `B2_KEY`, og slett nøkkelen etterpå.
+
+Fingeravtrykket er SHA-256 over lista `<nøkkel i kilden> <sha256 av fila>`, sortert. Det samme regnes ut på filene i R2.
+Er de like, gir kopien utenfor Cloudflare de samme bytene tilbake som kopien som er lest inn i del 1, og da virker
+gjenopprettingen fra den på samme måte. Utskriften har bare datoer, tabellnavn, antall og sjekksummer, så den kan limes
+inn i en sak eller i chatten.
+
+## Resultater
+
+### 28.12.2026
+
+Del 1, kopien i Cloudflare (testdatabasene er slettet):
+
+- **Flylogg, brukertabellene** (kopien fra 00:20 UTC): 8 tabeller, 863 rader og 5 indekser lest inn på 5 s,
+  `quick_check` i orden. Mot driften kl. 23 UTC: alle rader finnes, og alle er like unntatt de som er endret etter
+  kopien (5 turer, 4 innstillinger og sist sett for brukeren). `app_kv` var ikke med i denne kopien; den er med fra
+  29.12. (flights #58).
+- **Konto** (kopien fra 03:17 UTC): alle fem delene stemte med sjekksummen i manifestet, lest inn på 6 s. Mot driften:
+  bare sist sett er endret. `prefs` (2 rader i drift) var ikke med i denne kopien; den er med fra 29.12.
+- **Klubbdataene og Været**: øvd samme dag kl. 13 UTC med de samme kopiene (25.12.), alt stemte. Kopien av Været fra 25.12.
+  mangler oppsettet (`sources`, `auth_keys`, `cameras`, `app_kv`, `places`); den neste hele kopien har det.
+- Ikke i noen kopi, med vilje: økter, API-nøkler, koblinger, målinger og tall som regnes ut på nytt. Konkurransene og
+  tekstene om startstedene hentes inn igjen fra kildene.
+
+Del 2, kopien utenfor Cloudflare: venter på at eieren kjører skriptet.

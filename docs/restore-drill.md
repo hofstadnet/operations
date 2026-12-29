@@ -16,7 +16,7 @@ i testdatabaser som lages for øvelsen og slettes etterpå.
 | Flylogg, spor og bilder (`t/`, `img/`, `x/`, `raw/`) | Fortløpende | Det som kom etter siste kjøring | Ikke øvd: filene kopieres byte for byte |
 | Konto (`account-backup`) | Hver natt kl. 03:17 UTC | Ett døgn | 6 s |
 | Været (`wx-backup`) | Hver uke | En uke av målingene. Målingene fra de åpne kildene kan hentes inn igjen | Ca. 4 min (kopien fra 25.12.) |
-| Kopien utenfor Cloudflare | Hver natt kl. 04:17 UTC | Det samme som over, pluss natten fram til kopieringen | Ca. 1 min for alt unntatt sporene (ca. 45 MB) |
+| Kopien utenfor Cloudflare | Hver natt fra kl. 04:17 UTC, nye forsøk annenhver time | Det samme som over, pluss tiden fram til kopieringen. Går ingen kjøring, blir kopien eldre uten varsel (se resultatene 29.12.) | Ca. 1 min for alt unntatt sporene (ca. 45 MB) |
 
 ## Del 1: kopien i Cloudflare til testdatabaser
 
@@ -60,7 +60,8 @@ Remove-Item Env:B2_KEY_ID, Env:B2_KEY, Env:OFFSITE_PRIVATE_KEY
 Uten hovednøkkelen: lag en nøkkel under Application Keys med «Read Only», bare for bøtta `hofstadnet-offsite`, sett
 `OFFSITE_ACCESS_KEY_ID` og `OFFSITE_SECRET_ACCESS_KEY` i stedet for `B2_KEY_ID` og `B2_KEY`, og slett nøkkelen etterpå.
 
-Fingeravtrykket er SHA-256 over lista `<nøkkel i kilden> <sha256 av fila>`, sortert. Det samme regnes ut på filene i R2.
+Fingeravtrykket er SHA-256 over lista `<nøkkel i kilden> <sha256 av fila>`, sortert, uten `manifest.json` (det er
+kontrollert mot delene, og API-et til R2 gir det ikke alltid tilbake byte for byte). Det samme regnes ut på filene i R2.
 Er de like, gir kopien utenfor Cloudflare de samme bytene tilbake som kopien som er lest inn i del 1, og da virker
 gjenopprettingen fra den på samme måte. Utskriften har bare datoer, tabellnavn, antall og sjekksummer, så den kan limes
 inn i en sak eller i chatten.
@@ -82,4 +83,20 @@ Del 1, kopien i Cloudflare (testdatabasene er slettet):
 - Ikke i noen kopi, med vilje: økter, API-nøkler, koblinger, målinger og tall som regnes ut på nytt. Konkurransene og
   tekstene om startstedene hentes inn igjen fra kildene.
 
-Del 2, kopien utenfor Cloudflare: venter på at eieren kjører skriptet.
+### 29.12.2026, del 2: kopien utenfor Cloudflare
+
+Kjørt av eieren kl. 09:53 UTC med en lesenøkkel som ble slettet etterpå:
+
+- **Flylogg, brukertabellene**: kopien fra 27.12., 1 fil på 1,4 s, 863 rader. Fingeravtrykket er likt det i R2: samme
+  bytes som kopien som ble lest inn i del 1.
+- **Klubbdataene**: kopien fra 25.12., 38 filer på 17 s, alle 759 244 turer, stemmer med manifestet (størrelse og antall
+  rader; denne kopien har ikke sjekksum per del).
+- **Været**: kopien fra 25.12., 41 filer på 15 s, alle radene, fingeravtrykket likt det i R2.
+- **Konto**: ingen hel kopi i målet.
+
+Funnet: jobben hadde ikke gått siden 27.12. kl. 08:56 UTC. GitHub startet ingen av de planlagte kjøringene 28. og 29.12.
+(også Samspill, som skal gå hver time, gikk bare fire ganger på 32 timer). Konto kom med i jobben 28.12. og var derfor
+aldri kopiert, og dagskopiene av Flylogg fra 28. og 29.12. manglet. Kontrollen av alder (`max_age_days`) går bare når
+jobben går, så ingenting varslet. Rettet ved å prøve annenhver time. En manuell kjøring 29.12. kl. 09:53 UTC tok igjen alt på 13 min: Konto 28. og 29.12., dagskopiene
+av Flylogg og 11 968 nye spor og bilder. Et
+varsel utenfra når jobben ikke har gått på over et døgn, er neste steg.

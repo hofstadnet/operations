@@ -4,8 +4,9 @@
 //
 // Henter den nyeste hele kopien av hvert sett (Konto, dagskopien og klubbdataene i Flylogg, Været) fra målet, dekrypterer
 // den til <mappe>, kontrollerer hver del mot manifestet (finnes, størrelse, sjekksum) og teller radene per tabell mot
-// manifestet. Til slutt skrives et fingeravtrykk per sett: SHA-256 over lista «<nøkkel i kilden> <sha256>» sortert. Det
-// samme regnes ut på filene i R2, så like fingeravtrykk betyr at kopien utenfor Cloudflare gir de samme bytene tilbake.
+// manifestet. Til slutt skrives et fingeravtrykk per sett: SHA-256 over lista «<nøkkel i kilden> <sha256>» sortert, for
+// alle filene unntatt manifest.json (det er kontrollert over, og API-et til R2 gir det ikke alltid tilbake byte for byte).
+// Det samme regnes ut på filene i R2, så like fingeravtrykk betyr at kopien utenfor Cloudflare gir de samme bytene tilbake.
 // Sporene og bildene (flights/files/) er ikke med: de er store, og innholdet er det samme som i R2.
 //
 // Skriver bare antall, datoer, tabellnavn og sjekksummer, aldri innhold. Mappa slettes etterpå, med mindre --behold er
@@ -137,7 +138,7 @@ async function main(argv) {
         count = countRows(set, dir, pick.day);
         problems.push(...rowProblems(count));
       }
-      const files = keys.filter((k) => k.startsWith(pick.prefix)).map((k) => ({ key: k.slice(set.site.length + 1), sha256: sha(readFileSync(resolve(dir, k))) }));
+      const files = keys.filter((k) => k.startsWith(pick.prefix) && !k.endsWith("/manifest.json")).map((k) => ({ key: k.slice(set.site.length + 1), sha256: sha(readFileSync(resolve(dir, k))) }));
       const secs = ((Date.now() - started) / 1000).toFixed(1);
       console.log(`\n${set.name}: kopien fra ${pick.day}${count?.at ? ` (laget ${count.at})` : ""}, ${r.files} filer på ${secs} s`);
       if (count) console.log("  Rader: " + Object.entries(count.rows).map(([t, n]) => `${t} ${n}`).join(", "));

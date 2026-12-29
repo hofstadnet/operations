@@ -10,7 +10,10 @@ name: Kopi utenfor Cloudflare
 
 on:
   schedule:
-    - cron: "17 4 * * *" # hver natt 04:17 UTC, etter dagskopien i Flylogg (00:17) og Konto (03:17), så Konto er fra samme natt
+    # Første forsøk 04:17 UTC, etter dagskopien i Flylogg (00:17) og Konto (03:17), så Konto er fra samme natt. GitHub
+    # dropper mange planlagte kjøringer (28.–29.12.2026 gikk ingen), så jobben prøver annenhver time. En kjøring uten noe
+    # nytt å kopiere tar bare listene og er ferdig på under ett minutt.
+    - cron: "17 4-22/2 * * *"
   workflow_dispatch:
 
 permissions: {}

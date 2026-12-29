@@ -16,7 +16,9 @@ Oppsettet står i [`offsite.json`](../offsite.json). I målet heter hver fil `<s
 | `wx-backup` `backup/` | Alle tabellene i Været, én hel kopi per uke | Når kopien er hel | `wx/backup/<dag>/` |
 | `account-backup` `backup/` | Alle tabellene i Konto, én hel kopi per natt | Når kopien er hel | `account/backup/<dag>/` |
 
-Jobben går kl. 04:17 UTC, etter dagskopien i Flylogg (00:17) og i Konto (03:17), så kopien av Konto er fra samme natt.
+Jobben går første gang kl. 04:17 UTC, etter dagskopien i Flylogg (00:17) og i Konto (03:17), så kopien av Konto er fra samme
+natt, og prøver deretter annenhver time til 22:17. GitHub dropper mange planlagte kjøringer (28. og 29.12.2026 gikk
+ingen), og en kjøring uten noe nytt å kopiere er ferdig på under ett minutt.
 De små settene (`db/`, `ext/` og ukekopiene) tas for alle kildene først, og den store kopien av filene i Flylogg sist,
 så en lang kopi av filene ikke bruker opp tiden (`max_minutes`) for Været og Konto.
 

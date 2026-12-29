@@ -270,7 +270,7 @@
         },
         "production": {
           "_about": "Publisering av Workeren med wrangler (jobben deploy i ci.yml). Bare main, uten godkjenning. Deploytokenet og verdiene Workeren trenger.",
-          "secrets": ["CLOUDFLARE_DEPLOY_TOKEN", "OWNER_EMAIL", "OWNER_ID", "OWNER_NAME", "TOKEN_KEY"]
+          "secrets": ["ASK_KEY", "CLOUDFLARE_DEPLOY_TOKEN", "OWNER_EMAIL", "OWNER_ID", "OWNER_NAME", "TOKEN_KEY"]
         }
       }
     },

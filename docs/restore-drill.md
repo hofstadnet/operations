@@ -1,7 +1,7 @@
 # Øvelse i gjenoppretting
 
 En sikkerhetskopi er bare verdt noe hvis den kan leses inn igjen. Øvelsen viser at kopiene av Flylogg, Konto, Været og Kunnskap
-kan hentes tilbake til egne testdatabaser, hvor lang tid det tar, og hvor gamle data som mistes. Den rører aldri
+kan hentes tilbake til egne testdatabaser (og Luftrom og Status fra 1.1.2027), hvor lang tid det tar, og hvor gamle data som mistes. Den rører aldri
 databasene, bøttene eller hemmelighetene i drift: den leser kopiene og leser fra driften for å sammenligne, og skriver bare
 i testdatabaser som lages for øvelsen og slettes etterpå.
 
@@ -13,8 +13,11 @@ i testdatabaser som lages for øvelsen og slettes etterpå.
 |---|---|---|---|
 | Flylogg, brukertabellene (`flights-backup` `db/`) | Hver natt kl. 00:17 UTC | Ett døgn. For feil i drift er tidsreisen i D1 bedre (30 dager tilbake, på minuttet): `wrangler d1 time-travel restore` | 5 s (853 turer) |
 | Flylogg, klubbdataene (`flights-backup` `ext/`) | Hver uke | En uke. Det som mangler, hentes inn igjen fra kilden | Ca. 17 min (759 244 turer) |
-| Flylogg, spor og bilder (`t/`, `img/`, `x/`, `raw/`) | Fortløpende | Det som kom etter siste kjøring | Ikke øvd: filene kopieres byte for byte |
+| Flylogg, spor og bilder (`t/`, `img/`, `x/`, `raw/`) | Fortløpende | Det som kom etter siste kjøring. `raw/` var ikke kopiert før 31.12.2026 (rettet i flights #182) | 44 filer til en testbøtte på under 1 min (31.12.2026) |
 | Konto (`account-backup`) | Hver natt kl. 03:17 UTC | Ett døgn | 6 s |
+| Værets oppsett (`wx-backup` `daily/`) | Hver natt fra kl. 02 UTC (fra 1.1.2027) | Ett døgn | Ikke øvd ennå: samme innlesing som ukekopien, ca. 2 500 rader |
+| Luftrom (`airspace-backup`) | Oppsettet og NOTAM hver natt fra kl. 02 UTC, sonene én gang i uka (fra 1.1.2027) | Ett døgn for oppsettet. Sonene hentes også på nytt fra kilden | Ikke øvd ennå |
+| Status (`status-backup`) | Hver natt fra kl. 02 UTC (fra 1.1.2027) | Ett døgn | Ikke øvd ennå |
 | Kunnskap (`knowledge-backup`) | Hver natt kl. 03:23 UTC, med alle versjonene av innholdet | Ett døgn. Innholdet står ikke i Git | 41 s gjennom API-et (44 + 77 rader) |
 | Været (`wx-backup`) | Hver uke. Kopien tar rundt ett og et halvt døgn å lage (29.–31.12.2026) | En uke av målingene, pluss tiden kopien tar. Målingene fra de åpne kildene kan hentes inn igjen | Kontroll av alle delene 4 min. Innlesing ca. 1 300 rader/s gjennom API-et: oppsettet og stasjonene 2 min, alle 12,7 mill. rader anslått 2,5–3 timer |
 | Kopien utenfor Cloudflare | Hver natt fra kl. 04:17 UTC, nye forsøk annenhver time | Det samme som over, pluss tiden fram til kopieringen. Går ingen kjøring, blir kopien eldre uten varsel (se resultatene 29.12.) | Ca. 1 min for alt unntatt sporene (ca. 45 MB) |
@@ -29,11 +32,12 @@ igjen, med testdatabase, innlesing og kontroll. Målene kan endres når kostnad 
 |---|---|---|---|---|---|
 | Konto | 24 t | Ett døgn | 1 t | 6 s innlesing | Ja |
 | Flylogg, brukertabellene | 24 t | Ett døgn (tidsreise i D1 på minuttet) | 2 t | 5 s innlesing | Ja |
-| Flylogg, spor og bilder | 24 t | Det som kom etter siste kjøring | 2 t | Ikke øvd | Ukjent |
-| Værets oppsett (stasjoner, kilder, kameraer) | 24 t | En uke (ukekopien) | 1 t | 2 min innlesing | Nei: kopien er ukentlig |
+| Flylogg, spor og bilder | 24 t | Det som kom etter siste kjøring | 2 t | 44 filer byte-like med driften, kan leses som spor | Ja, for `t/`, `img/` og `x/`. `raw/` fra flights #182 |
+| Værets oppsett (stasjoner, kilder, kameraer) | 24 t | Ett døgn (dagskopien fra 1.1.2027, wx #164) | 1 t | 2 min innlesing | Ja, når dagskopien går |
 | Værets målinger | 7 døgn | En uke pluss halvannet døgn | 6 t | 2,5–3 t anslått | Nesten: kopien tar for lang tid å lage |
 | Kunnskap | 24 t | Ett døgn | 2 t | 41 s innlesing | Ja |
-| Luftrom | Hentes på nytt | Hentes på nytt (oppsettet i `app_kv` har ingen kopi) | 2 t | Ikke øvd | Ukjent |
+| Luftrom | 24 t for oppsettet | Ett døgn (airspace #34, fra 1.1.2027) | 2 t | Ikke øvd | Øves når første kopi finnes |
+| Status | 24 t | Ett døgn (status #99, fra 1.1.2027) | 2 t | Ikke øvd | Øves når første kopi finnes |
 
 Det som ikke holder, er notert under «Gjenstår» nederst.
 
@@ -49,6 +53,9 @@ For hver database:
      lages med skjemaet i `src/store.js` først, fordi kopien ikke har det.
    - Været: `restore()` i `src/backup.js` i wx, mot en testbase.
    - Kunnskap: `node scripts/restore.mjs` i knowledge (README der), mot en testbase.
+   - Luftrom og Status: `node scripts/restore.mjs <mappe> drill.sql` i airspace og i `worker/` i status. Skjemaet og
+     indeksene er med i manifestet, så SQL-en kan kjøres rett mot en tom testbase.
+   - Værets oppsett: `restore()` med `daily: true`.
 3. Kontroller testdatabasen (`PRAGMA quick_check`), tell radene per tabell, og sammenlign rad for rad med driften:
    SHA-256 av hver rad i begge, så ingen innhold trenger å vises. Rader som er endret etter at kopien ble laget, er
    ventet. Alt annet er en feil.
@@ -97,7 +104,7 @@ kontrollert i drift 31.12.2026 uten brudd (felles strømmer i Været har stasjon
 ## Del 2: kopien utenfor Cloudflare
 
 Gjøres av eieren, fordi bare eieren har den private nøkkelen. Skriptet henter den nyeste hele kopien av Konto,
-brukertabellene og klubbdataene i Flylogg, Været og Kunnskap, dekrypterer den til en mappe, kontrollerer hver del mot manifestet,
+brukertabellene og klubbdataene i Flylogg, Været og dagskopien av oppsettet, Kunnskap, Luftrom og Status, dekrypterer den til en mappe, kontrollerer hver del mot manifestet,
 teller radene og skriver et fingeravtrykk per sett. Mappa slettes til slutt. Med hovednøkkelen hos Backblaze lager
 skriptet selv en lesenøkkel bare for bøtta, som gjelder i én time og slettes etterpå.
 
@@ -121,7 +128,11 @@ Uten hovednøkkelen: lag en nøkkel under Application Keys med «Read Only», ba
 Fingeravtrykket er SHA-256 over lista `<nøkkel i kilden> <sha256 av fila>`, sortert, uten `manifest.json` (det er
 kontrollert mot delene, og API-et til R2 gir det ikke alltid tilbake byte for byte). Det samme regnes ut på filene i R2.
 Er de like, gir kopien utenfor Cloudflare de samme bytene tilbake som kopien som er lest inn i del 1, og da virker
-gjenopprettingen fra den på samme måte. Utskriften har bare datoer, tabellnavn, antall og sjekksummer, så den kan limes
+gjenopprettingen fra den på samme måte.
+
+Sporene og bildene er for store til å hentes hver gang. Skriptet henter et fast utvalg fra den nyeste hele kopien av
+filene: nøklene der SHA-256 av nøkkelen begynner med `00`, omtrent én av 256 (rundt 180 filer i desember 2026).
+Størrelsen kontrolleres mot manifestet, og fingeravtrykket for utvalget regnes ut på samme måte i R2. Utskriften har bare datoer, tabellnavn, antall og sjekksummer, så den kan limes
 inn i en sak eller i chatten.
 
 ## Resultater
@@ -187,13 +198,23 @@ Del 1, kopien fra 03:23 UTC (`knowledge-backup` `backup/2026-12-31/`). Testdatab
 - Mot driften med SHA-256 per rad: alle 44 rader i `items` og alle 77 versjoner er like, ingen mangler og ingen er endret.
 - Kunnskap kommer med i kopien utenfor Cloudflare fra denne endringen. Del 2 øves når den første hele kopien ligger der.
 
+### 31.12.2026: Spor og bilder i Flylogg
+
+Del 1 med kopien i Cloudflare (`flights-backup`). Testbøtta `restore-drill-files` er slettet.
+
+- Alle 458 spor (`t/`) og 2 bilder (`img/`) i driften finnes i kopien med samme størrelse.
+- 44 tilfeldige filer (spor, klubbspor, bilder) ble hentet fra kopien: 26 sammenlignet direkte, 18 skrevet til en egen
+  testbøtte, lest tilbake og sammenlignet. Alle var byte-like med driften (SHA-256). Sporene kunne leses: IGC med
+  B-linjer, KML med punkter, klubbsporene pakket med gzip.
+- Klubbsporene (`x/`) var kopiert til 43 349 filer (2,5 GB) av en første gjennomgang som ikke er ferdig.
+- **Funn:** rådataene fra kilden (`raw/`, 1 968 filer) var ikke kopiert i det hele tatt. Prefiksene kopieres i rekkefølge,
+  og `x/` hadde brukt opp alle kjøringene siden 24.12. Rettet i flights #182: `raw/` kopieres før `x/`.
+- Del 2 (utvalget fra kopien utenfor Cloudflare) kjøres av eieren med `restore-drill.mjs` neste gang.
+
 ## Gjenstår
 
-- **Værets oppsett** mister opptil en uke fordi kopien er ukentlig. Målet er ett døgn: en daglig kopi av de små
-  tabellene (oppsettet) i Været, slik Flylogg har en dagskopi ved siden av klubbdataene.
+- **Værets oppsett, Luftrom og Status** har dagskopi fra 1.1.2027. Øves med del 1 og del 2 når de første kopiene finnes.
 - **Værets målinger**: kopien tar halvannet døgn å lage og er ikke ett øyeblikksbilde. Hele innlesingen (12,7 mill. rader)
   er ikke øvd, fordi den skriver like mye som en fjerdedel av månedens plan. Del 1 kontrollerer alle delene.
-- **Spor og bilder i Flylogg** er ikke øvd. De kopieres byte for byte; en øvelse er å hente et utvalg fra kopien og
-  sammenligne sjekksummen med R2.
-- **Luftrom og Status** har ingen kopi av D1 (oppsettet i `app_kv`, lista over det som utløper i Status). Luftrommet
-  hentes på nytt, men oppsettet må legges inn for hånd fra notatene til eieren.
+- **Spor og bilder i Flylogg**: del 1 er øvd 31.12.2026. Del 2 (utvalget) kjøres neste gang eieren kjører skriptet.
+  Første kopi av klubbsporene er ikke ferdig, og `raw/` kommer med etter flights #182.

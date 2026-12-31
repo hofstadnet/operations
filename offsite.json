@@ -20,7 +20,8 @@
       "endpoint": "https://b055719a9337c9d844c7b41ee78fcad9.r2.cloudflarestorage.com",
       "bucket": "wx-backup",
       "sets": [
-        { "kind": "complete", "prefix": "backup/", "complete": "manifest.json", "max_age_days": 10 }
+        { "kind": "complete", "prefix": "backup/", "complete": "manifest.json", "max_age_days": 10 },
+        { "kind": "complete", "prefix": "daily/", "complete": "manifest.json", "max_age_days": 2 }
       ]
     },
     {
@@ -35,6 +36,22 @@
       "name": "knowledge",
       "endpoint": "https://b055719a9337c9d844c7b41ee78fcad9.r2.cloudflarestorage.com",
       "bucket": "knowledge-backup",
+      "sets": [
+        { "kind": "complete", "prefix": "backup/", "complete": "manifest.json", "max_age_days": 2 }
+      ]
+    },
+    {
+      "name": "airspace",
+      "endpoint": "https://b055719a9337c9d844c7b41ee78fcad9.r2.cloudflarestorage.com",
+      "bucket": "airspace-backup",
+      "sets": [
+        { "kind": "complete", "prefix": "backup/", "complete": "manifest.json", "max_age_days": 2 }
+      ]
+    },
+    {
+      "name": "status",
+      "endpoint": "https://b055719a9337c9d844c7b41ee78fcad9.r2.cloudflarestorage.com",
+      "bucket": "status-backup",
       "sets": [
         { "kind": "complete", "prefix": "backup/", "complete": "manifest.json", "max_age_days": 2 }
       ]

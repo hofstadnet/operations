@@ -37,7 +37,12 @@ const tag = (xml, name) => { const m = new RegExp(`<${name}>([\\s\\S]*?)</${name
 
 /** Leser svaret fra ListObjectsV2. */
 export function parseList(xml) {
-  const objects = [...xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)].map(([, c]) => ({ key: tag(c, "Key"), size: Number(tag(c, "Size")) }));
+  // ETag og LastModified tas med, så en kopi kan bindes til den versjonen av objektet den ble laget fra (offsite.mjs)
+  const objects = [...xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)].map(([, c]) => {
+    const etag = (tag(c, "ETag") || "").replace(/[^0-9a-z-]/gi, "").toLowerCase() || null;
+    const modified = Date.parse(tag(c, "LastModified") || "");
+    return { key: tag(c, "Key"), size: Number(tag(c, "Size")), etag, modified: Number.isFinite(modified) ? modified : null };
+  });
   return { objects, truncated: tag(xml, "IsTruncated") === "true", next: tag(xml, "NextContinuationToken") };
 }
 
@@ -74,17 +79,21 @@ export function bucket({ endpoint, bucket: name, region = "auto", accessKeyId, s
   };
   return {
     name,
-    /** Alle objektene under et prefiks, som Map fra nøkkel til størrelse. */
-    async list(prefix) {
+    /** Alle objektene under et prefiks, som Map fra nøkkel til { size, etag, modified } (modified i ms, eller null). */
+    async entries(prefix) {
       const out = new Map();
       for (let token; ;) {
         const res = await call("GET", undefined, { query: { "list-type": "2", prefix, "continuation-token": token, "max-keys": "1000" } });
         if (!res.ok) throw await fail(res, "LIST");
         const page = parseList(await res.text());
-        for (const o of page.objects) out.set(o.key, o.size);
+        for (const o of page.objects) out.set(o.key, { size: o.size, etag: o.etag, modified: o.modified });
         if (!page.truncated) return out;
         token = page.next;
       }
+    },
+    /** Alle objektene under et prefiks, som Map fra nøkkel til størrelse. */
+    async list(prefix) {
+      return new Map([...(await this.entries(prefix))].map(([k, o]) => [k, o.size]));
     },
     /** Innholdet som Buffer, eller null når objektet ikke finnes. */
     async get(key) {

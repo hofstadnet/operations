@@ -2,7 +2,7 @@
 //
 //   node scripts/restore-drill.mjs <mappe> [--behold]
 //
-// Henter den nyeste hele kopien av hvert sett (Konto, dagskopien og klubbdataene i Flylogg, Været) fra målet, dekrypterer
+// Henter den nyeste hele kopien av hvert sett (Konto, dagskopien og klubbdataene i Flylogg, Været, Kunnskap) fra målet, dekrypterer
 // den til <mappe>, kontrollerer hver del mot manifestet (finnes, størrelse, sjekksum) og teller radene per tabell mot
 // manifestet. Til slutt skrives et fingeravtrykk per sett: SHA-256 over lista «<nøkkel i kilden> <sha256>» sortert, for
 // alle filene unntatt manifest.json (det er kontrollert over, og API-et til R2 gir det ikke alltid tilbake byte for byte).
@@ -31,6 +31,7 @@ export const SETS = [
   { name: "Flylogg, brukertabellene", site: "flights", prefix: "flights/db/", whole: /^flights\/db\/(\d{4}-\d{2}-\d{2})\.json\.gz$/, file: true },
   { name: "Flylogg, klubbdataene", site: "flights", prefix: "flights/ext/", whole: /^flights\/ext\/(\d{4}-\d{2}-\d{2})\/manifest\.json$/ },
   { name: "Været", site: "wx", prefix: "wx/backup/", whole: /^wx\/backup\/(\d{4}-\d{2}-\d{2})\/manifest\.json$/ },
+  { name: "Kunnskap", site: "knowledge", prefix: "knowledge/backup/", whole: /^knowledge\/backup\/(\d{4}-\d{2}-\d{2})\/manifest\.json$/ },
 ];
 
 /** Den nyeste hele kopien av settet blant nøklene i målet (uten .hn1), som { day, prefix }, eller null. */

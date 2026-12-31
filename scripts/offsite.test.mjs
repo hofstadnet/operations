@@ -14,12 +14,19 @@ const DAY = 864e5;
 
 /** En bøtte i minnet med samme metoder som bucket() i s3.mjs. `writeOnly` gjør som nøkkelen jobben får i målet. */
 function fake(initial = {}, { writeOnly = false } = {}) {
+  // Listingen gir ETag (MD5 av innholdet) og når objektet sist ble skrevet, som en S3-bøtte. `m` kan endres direkte i
+  // testene; da får objektet et nytt tidspunkt neste gang det listes
   const m = new Map(Object.entries(initial).map(([k, v]) => [k, Buffer.from(v)]));
+  const when = new Map();
+  let tick = 1;
+  const stamp = (k) => { const v = m.get(k); const w = when.get(k); if (!w || w.v !== v) when.set(k, { v, t: tick++ }); return when.get(k).t; };
+  const md5 = (v) => createHash("md5").update(v).digest("hex");
   return {
     m, gets: 0,
+    async entries(prefix) { return new Map([...m.keys()].filter((k) => k.startsWith(prefix)).map((k) => [k, { size: m.get(k).length, etag: md5(m.get(k)), modified: stamp(k) }])); },
     async list(prefix) { return new Map([...m].filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k, v.length])); },
     async get(k) { if (writeOnly) throw new Error("nøkkelen kan ikke lese"); this.gets++; return m.has(k) ? m.get(k) : null; },
-    async put(k, v) { if (writeOnly && m.has(k)) throw new Error("låst"); m.set(k, Buffer.from(v)); },
+    async put(k, v) { if (writeOnly && m.has(k)) throw new Error("låst"); m.set(k, Buffer.from(v)); stamp(k); },
   };
 }
 
@@ -122,7 +129,7 @@ test("kopierer kryptert, bare hele ukekopier, og ikke det samme to ganger", asyn
   const s1 = await run(config(k), { src, dst, now });
   assert.ok(s1.done);
   assert.equal(s1.state, "complete");
-  const keys = [...dst.m.keys()].sort();
+  const keys = [...dst.m.keys()].filter((x) => x.endsWith(SUFFIX)).sort();
   assert.deepEqual(keys, [
     "flights/db/2026-12-24.json.gz.hn1", "flights/db/2026-12-25.json.gz.hn1",
     "flights/ext/2026-12-20/ext_flights/0000.ndjson.gz.hn1", "flights/ext/2026-12-20/manifest.json.hn1",
@@ -216,13 +223,96 @@ test("en del som forsvinner, gir ikke ferdigmerke, og neste kjøring reparerer",
   assert.ok(dst.m.has("wx/backup/2026-12-20/manifest.json.hn1"));
 });
 
-test("en del med feil størrelse i målet gir ikke ferdigmerke", async () => {
+test("en del med feil størrelse i målet gir ikke ferdigmerke før den er kopiert på nytt", async () => {
   const k = generateKeys();
   const wx = fake({ "backup/2026-12-20/obs/00000.ndjson.gz": "del 1", "backup/2026-12-20/manifest.json": "{}" });
-  const dst = fake({ "wx/backup/2026-12-20/obs/00000.ndjson.gz.hn1": "avkortet" }, { writeOnly: true });
+  // Bøtta i målet har versjoner (kravet for lås): en ny PUT på samme navn blir den gjeldende versjonen
+  const dst = fake({ "wx/backup/2026-12-20/obs/00000.ndjson.gz.hn1": "avkortet" });
+  const failing = { ...dst, put: async () => { throw new Error("PUT mot kopi: HTTP 500"); } };
+  assert.equal((await run(config(k), { src: (x) => (x.name === "wx" ? wx : fake()), dst: failing, now: Date.parse("2026-12-26T03:00:00Z") })).state, "failed");
+  assert.ok(!dst.m.has("wx/backup/2026-12-20/manifest.json.hn1"), "ingen ferdigmerke når delen ikke kom fram");
   const s = await run(config(k), { src: (x) => (x.name === "wx" ? wx : fake()), dst, now: Date.parse("2026-12-26T03:00:00Z") });
+  assert.equal(s.state, "complete");
+  const name = "wx/backup/2026-12-20/obs/00000.ndjson.gz.hn1";
+  assert.equal(decrypt(dst.m.get(name), k.privateKey, name).toString(), "del 1");
+});
+
+test("avbrudd og endringer i kilden gir aldri ferdigmerke for en blanding av versjoner (F10)", async () => {
+  const k = generateKeys();
+  const sha = (x) => createHash("sha256").update(x).digest("hex");
+  const a = "backup/2026-12-20/a.json", b = "backup/2026-12-20/b.json", mkey = "backup/2026-12-20/manifest.json";
+  const name = `wx/${a}${SUFFIX}`;
+  const wx = fake({ [a]: "versjon 1", [b]: "del b" });
+  const setManifest = (v) => wx.m.set(mkey, Buffer.from(JSON.stringify({ parts: [{ key: a, sha256: sha(v) }, { key: b, sha256: sha("del b") }] })));
+  setManifest("versjon 1");
+  const dst = fake();
+  const src = (s) => (s.name === "wx" ? wx : fake());
+  const now = Date.parse("2026-12-26T03:00:00Z");
+  // Stopper kjøringen rett etter at delen a er lagt i målet, før b
+  const interrupted = async () => {
+    let out = false;
+    const put = dst.put.bind(dst);
+    dst.put = async (key, v) => { await put(key, v); if (key.startsWith(name.slice(0, -SUFFIX.length))) out = true; };
+    const s = await run(config(k), { src, dst, now, parallel: 1, deadline: 1, clock: () => (out ? 2 : 0) });
+    dst.put = put;
+    return s;
+  };
+  assert.equal((await interrupted()).done, false, "1: a (versjon 1) er kopiert, b ikke");
+  wx.m.set(a, Buffer.from("versjon 2"));
+  setManifest("versjon 2");
+  // 2: a kopieres på nytt (versjon 2), og kjøringen stopper igjen etter delen, før merket for versjon 2 er skrevet
+  {
+    let out = false;
+    const put = dst.put.bind(dst);
+    dst.put = async (key, v) => { if (out) throw new Error("avbrutt"); await put(key, v); if (key === name) out = true; };
+    assert.equal((await run(config(k), { src, dst, now, parallel: 1 })).state, "failed");
+    dst.put = put;
+  }
+  // Kilden går tilbake til versjon 1. Merket for versjon 1 fra første kjøring finnes fortsatt, men er eldre enn delen
+  wx.m.set(a, Buffer.from("versjon 1"));
+  setManifest("versjon 1");
+  const s = await run(config(k), { src, dst, now: now + DAY });
+  assert.equal(s.state, "complete");
+  assert.equal(decrypt(dst.m.get(name), k.privateKey, name).toString(), "versjon 1", "delen i målet er den manifestet beskriver");
+  const dir = mkdtempSync(join(tmpdir(), "offsite-"));
+  try {
+    assert.deepEqual(restoreProblems(await restore({ dst, prefix: "wx/", dir, privateKey: k.privateKey })), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("en kilde som ikke kan leses, gjør kjøringen failed uten å stoppe de andre", async () => {
+  const k = generateKeys();
+  const denied = { ...fake(), list: async () => { throw new Error("LIST mot knowledge-backup: HTTP 403 AccessDenied"); }, entries: async () => { throw new Error("LIST mot knowledge-backup: HTTP 403 AccessDenied"); } };
+  const wx = fake({ "backup/2026-12-20/a.json": "a", "backup/2026-12-20/manifest.json": JSON.stringify({ parts: [{ key: "backup/2026-12-20/a.json" }] }) });
+  const c = config(k);
+  c.sources = [{ name: "knowledge", endpoint: "https://r2.example.invalid", bucket: "knowledge-backup", sets: [{ kind: "complete", prefix: "backup/", complete: "manifest.json" }] }, c.sources[1]];
+  const dst = fake();
+  const s = await run(c, { src: (x) => (x.name === "wx" ? wx : denied), dst, now: Date.parse("2026-12-26T03:00:00Z") });
   assert.equal(s.state, "failed");
-  assert.ok(!dst.m.has("wx/backup/2026-12-20/manifest.json.hn1"));
+  assert.deepEqual(s.failed, [{ source: "knowledge", set: "backup/", error: "LIST mot knowledge-backup: HTTP 403 AccessDenied" }]);
+  assert.ok(dst.m.has("wx/backup/2026-12-20/manifest.json.hn1"), "Været kom med likevel");
+});
+
+test("en del uten sjekksum i manifestet som endres med samme lengde, kopieres på nytt (F10)", async () => {
+  const k = generateKeys();
+  const p = "ext/2026-12-20/ext_flights/0000.ndjson.gz", mkey = "ext/2026-12-20/manifest.json";
+  const name = `flights/${p}${SUFFIX}`;
+  const flights = fake({ [p]: "aaaa", [mkey]: JSON.stringify({ tables: { ext_flights: { parts: [{ key: p, bytes: 4 }] } } }) });
+  const dst = fake();
+  const src = (s) => (s.name === "flights" ? flights : fake());
+  const c = config(k);
+  c.sources = [{ ...c.sources[0], sets: [c.sources[0].sets[1]] }];
+  // Første kjøring stopper etter delen, før manifestet. Kilden lager delen på nytt med samme lengde
+  const put = dst.put.bind(dst);
+  dst.put = async (key, v) => { if (key === `flights/${mkey}${SUFFIX}`) throw new Error("avbrutt"); await put(key, v); };
+  assert.equal((await run(c, { src, dst, now: Date.parse("2026-12-26T03:00:00Z") })).state, "failed");
+  dst.put = put;
+  assert.ok(dst.m.has(name) && !dst.m.has(`flights/${mkey}${SUFFIX}`));
+  flights.m.set(p, Buffer.from("bbbb"));
+  assert.equal((await run(c, { src, dst, now: Date.parse("2026-12-26T04:00:00Z") })).state, "complete");
+  assert.equal(decrypt(dst.m.get(name), k.privateKey, name).toString(), "bbbb");
 });
 
 test("en fil som slettes mens kopien av filene lages, er ikke med i manifestet", async () => {

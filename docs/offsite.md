@@ -1,6 +1,6 @@
 # Kopi utenfor Cloudflare
 
-Sikkerhetskopiene til Flylogg, Været, Konto og Kunnskap ligger i R2 på samme Cloudflare-konto som dataene (flights beslutning 0011, wx
+Sikkerhetskopiene til Flylogg, Været, Konto, Kunnskap, Luftrom og Status ligger i R2 på samme Cloudflare-konto som dataene (flights beslutning 0011, wx
 beslutning 0007). De tåler feil i koden og feilslettinger, men ikke at kontoen blir borte, låst eller overtatt. Derfor
 kopieres de hver natt, kryptert, til en bøtte hos en annen leverandør ([beslutning 0003](decisions/0003-kopi-utenfor-cloudflare.md)).
 
@@ -16,6 +16,9 @@ Oppsettet står i [`offsite.json`](../offsite.json). I målet heter hver fil `<s
 | `wx-backup` `backup/` | Alle tabellene i Været, én hel kopi per uke | Når kopien er hel | `wx/backup/<dag>/` |
 | `account-backup` `backup/` | Alle tabellene i Konto, én hel kopi per natt | Når kopien er hel | `account/backup/<dag>/` |
 | `knowledge-backup` `backup/` | Innholdet i Kunnskap med alle versjonene (`items`, `versions`), én hel kopi per natt kl. 03:23 UTC | Når kopien er hel | `knowledge/backup/<dag>/` |
+| `wx-backup` `daily/` | Oppsettet i Været (kilder, nøkkelnavn, stasjoner, strømmer, områder, kameraer, `app_kv`), én hel kopi per natt fra kl. 02 UTC | Når kopien er hel | `wx/daily/<dag>/` |
+| `airspace-backup` `backup/` | Luftromstjenesten: oppsettet og AIP (`app_kv`) og NOTAM hver natt fra kl. 02 UTC, sonene én gang i uka | Når kopien er hel | `airspace/backup/<dag>/` |
+| `status-backup` `backup/` | Status: lista over det som utløper (`expiry`), `app_kv`, rapportene og sjekkene, hver natt fra kl. 02 UTC | Når kopien er hel | `status/backup/<dag>/` |
 
 Jobben går første gang kl. 04:17 UTC, etter dagskopien i Flylogg (00:17) og i Konto (03:17), så kopien av Konto er fra samme
 natt, og prøver deretter annenhver time til 22:17. GitHub dropper mange planlagte kjøringer (28. og 29.12.2026 gikk
@@ -33,7 +36,7 @@ når det er nyere enn delen i målet. Er delen endret i kilden siden den ble kop
 merket, eller har kilden gått tilbake til en eldre versjon som har et gammelt merke, kopieres delen på nytt før settet
 merkes hel. Bøtta har versjoner (kravet for lås), så den nye kopien blir den gjeldende, og den gamle slettes med resten.
 
-Hvert sett har en største alder (`max_age_days`) for den nyeste hele kopien i målet: 2 dager for Konto og Kunnskap, 3 for dagskopiene
+Hvert sett har en største alder (`max_age_days`) for den nyeste hele kopien i målet: 2 dager for Konto, Kunnskap, Luftrom, Status og dagskopien av oppsettet i Været, 3 for dagskopiene
 i Flylogg, 10 for ukekopiene og 40 for kopien av filene. Over grensen er kjøringen `failed`, og loggen viser alderen per sett.
 
 Rådataene i `wx-raw` og varselarkivet i Været er ikke med ennå. Det er en linje i `offsite.json` når de skal med.
@@ -44,7 +47,7 @@ Rådataene i `wx-raw` og varselarkivet i Været er ikke med ennå. Det er en lin
   i `scripts/offsite-crypto.mjs`). Den private nøkkelen finnes bare i eierens passordbehandler. Verken leverandøren,
   GitHub eller jobben kan lese kopien. Navnet på fila er med i krypteringen, så en fil kan ikke flyttes til et annet
   navn uten at det oppdages.
-- **Jobben kan bare liste og skrive.** Tokenet mot R2 kan bare lese de fire bøttene med kopier, ikke dataene. Nøkkelen hos
+- **Jobben kan bare liste og skrive.** Tokenet mot R2 kan bare lese bøttene med kopier, ikke dataene. Nøkkelen hos
   leverandøren kan liste og skrive i én bøtte, men ikke lese eller slette.
 - **Låst i 30 dager.** Bøtta låser hver fil i 30 dager i samsvarsmodus (compliance): ingen kan slette den før det, heller
   ikke eieren eller noen som har tatt over kontoen hos leverandøren. Siden filene kopieres helt på nytt hver 28. dag, er
@@ -89,6 +92,27 @@ de samme reglene.
    `OFFSITE_ENABLED` settes til `"true"` i `github.json`, i én pull request. Kjør `node scripts/apply-settings.mjs --apply`
    eller `gh variable set OFFSITE_ENABLED --repo hofstadnet/operations --body true`.
 7. Kjør «Kopi utenfor Cloudflare» med Run workflow. Første kjøring tar med alle filene (rundt 10 GB i desember 2026).
+
+### Ny kilde
+
+En ny bøtte med kopier legges inn som en kilde i `offsite.json`, i samme pull request som tjenesten begynner å skrive
+kopien. Bøtta må finnes før tjenesten publiseres med bindingen, og lesetokenet `hofstadnet-offsite-read` må kunne lese
+den, ellers blir kjøringen `failed` med `LIST mot <bøtte>: HTTP 403`. Begge deler gjøres av
+`scripts/backup-buckets.mjs`, som leser bøttene fra `offsite.json`. Lag først et oppstartstoken i Cloudflare
+(Manage Account → Account API Tokens → Create Token → Custom token, utløp 1 dag, med Account: Workers R2 Storage Edit
+og Account: Account API Tokens Edit), og kjør i Windows PowerShell:
+
+```powershell
+cd D:\git\hofstadnet\operations
+git switch main
+git pull
+$env:CLOUDFLARE_API_TOKEN = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR((Read-Host "Oppstartstokenet" -AsSecureString)))
+node scripts/backup-buckets.mjs
+node scripts/backup-buckets.mjs --apply
+Remove-Item Env:CLOUDFLARE_API_TOKEN
+```
+
+Første kommando viser bare planen. Slett oppstartstokenet i Cloudflare etterpå. Nøklene til lesetokenet endres ikke.
 
 ## Hente kopien tilbake
 

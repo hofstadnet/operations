@@ -2,14 +2,17 @@
 //
 //   node scripts/restore-drill.mjs <mappe> [--behold]
 //
-// Henter den nyeste hele kopien av hvert sett (Konto, dagskopien og klubbdataene i Flylogg, Været, Kunnskap) fra målet, dekrypterer
+// Henter den nyeste hele kopien av hvert sett (Konto, dagskopien og klubbdataene i Flylogg, Været og dagskopien av oppsettet,
+// Kunnskap, Luftrom og Status) fra målet, dekrypterer
 // den til <mappe>, kontrollerer hver del mot manifestet (finnes, størrelse, sjekksum) og teller radene per tabell mot
 // manifestet. Til slutt skrives et fingeravtrykk per sett: SHA-256 over lista «<nøkkel i kilden> <sha256>» sortert, for
 // alle filene unntatt manifest.json (det er kontrollert over, og API-et til R2 gir det ikke alltid tilbake byte for byte).
 // Det samme regnes ut på filene i R2, så like fingeravtrykk betyr at kopien utenfor Cloudflare gir de samme bytene tilbake.
 // Koblingene mellom tabellene kontrolleres også (RELATIONS), fordi rader og sjekksummer ikke viser om det som hører
 // sammen, er med i den samme kopien (en kopi tatt over flere timer kan ha en rad uten raden den peker på).
-// Sporene og bildene (flights/files/) er ikke med: de er store, og innholdet er det samme som i R2.
+// Sporene og bildene (flights/files/) er store, så bare et fast utvalg hentes: filene i den nyeste hele kopien der
+// SHA-256 av nøkkelen begynner med SAMPLE_PREFIX (omtrent én av 256). Utvalget er det samme hver gang og kan regnes ut
+// på filene i R2, så fingeravtrykket for utvalget sammenlignes på samme måte (sampleOf, filesSample).
 //
 // Skriver bare antall, datoer, tabellnavn og sjekksummer, aldri innhold. Mappa slettes etterpå, med mindre --behold er
 // med, fordi den har personopplysninger i klartekst. Ingenting skrives til målet eller til Cloudflare.
@@ -20,10 +23,11 @@
 //   B2_KEY_ID, B2_KEY                              hovednøkkelen hos Backblaze: da lages en lesenøkkel bare for bøtta
 //                                                  som gjelder i én time, og den slettes når øvelsen er ferdig
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
+import { decrypt } from "./offsite-crypto.mjs";
 import { restore, SUFFIX } from "./offsite.mjs";
 import { bucket } from "./s3.mjs";
 
@@ -34,7 +38,45 @@ export const SETS = [
   { name: "Flylogg, klubbdataene", site: "flights", prefix: "flights/ext/", whole: /^flights\/ext\/(\d{4}-\d{2}-\d{2})\/manifest\.json$/ },
   { name: "Været", site: "wx", prefix: "wx/backup/", whole: /^wx\/backup\/(\d{4}-\d{2}-\d{2})\/manifest\.json$/ },
   { name: "Kunnskap", site: "knowledge", prefix: "knowledge/backup/", whole: /^knowledge\/backup\/(\d{4}-\d{2}-\d{2})\/manifest\.json$/ },
+  { name: "Været, oppsettet", site: "wx", prefix: "wx/daily/", whole: /^wx\/daily\/(\d{4}-\d{2}-\d{2})\/manifest\.json$/ },
+  { name: "Luftrom", site: "airspace", prefix: "airspace/backup/", whole: /^airspace\/backup\/(\d{4}-\d{2}-\d{2})\/manifest\.json$/ },
+  { name: "Status", site: "status", prefix: "status/backup/", whole: /^status\/backup\/(\d{4}-\d{2}-\d{2})\/manifest\.json$/ },
 ];
+
+/** Utvalget av sporene og bildene: nøklene i kilden der SHA-256 av nøkkelen begynner med SAMPLE_PREFIX. */
+export const SAMPLE_PREFIX = "00";
+export const sampleOf = (keys) => keys.filter((k) => sha(k).startsWith(SAMPLE_PREFIX)).sort();
+
+/**
+ * Henter utvalget fra den nyeste hele kopien av filene i Flylogg (flights/files/<dag>/), dekrypterer det til mappa og
+ * kontrollerer størrelsen mot manifestet. Gir { day, listed, files: [{ key, sha256 }], problems } eller null uten hel kopi.
+ */
+export async function filesSample({ dst, dir, privateKey }) {
+  const all = [...(await dst.list("flights/files/")).keys()].filter((k) => k.endsWith(SUFFIX)).map((k) => k.slice(0, -SUFFIX.length));
+  const day = all.map((k) => /^flights\/files\/(\d{4}-\d{2}-\d{2})\/manifest\.json$/.exec(k)?.[1]).filter(Boolean).sort().pop();
+  if (!day) return null;
+  const base = `flights/files/${day}/`, root = resolve(dir);
+  const get = async (rel) => {
+    const blob = await dst.get(rel + SUFFIX);
+    if (blob === null) return null;
+    const out = resolve(root, rel);
+    if (!out.startsWith(root + sep)) throw new Error("Ugyldig filnavn i kopien");
+    const data = decrypt(blob, privateKey, rel + SUFFIX);
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, data);
+    return data;
+  };
+  const man = JSON.parse((await get(base + "manifest.json")).toString("utf8"));
+  const sizes = new Map((man.keys || []).map((x) => [x.key, x.size]));
+  const problems = [], files = [];
+  for (const key of sampleOf([...sizes.keys()])) {
+    const data = await get(base + key);
+    if (data === null) { problems.push("en fil i utvalget mangler i kopien"); continue; }
+    if (data.length !== sizes.get(key)) problems.push("en fil i utvalget har feil størrelse");
+    files.push({ key, sha256: sha(data) });
+  }
+  return { day, listed: sizes.size, files, problems };
+}
 
 /** Den nyeste hele kopien av settet blant nøklene i målet (uten .hn1), som { day, prefix }, eller null. */
 export function newest(set, keys) {
@@ -115,6 +157,10 @@ export const RELATIONS = {
     { table: "backfill", cols: ["station"], ref: "stations", refCols: ["id"] },
     { table: "cameras", cols: ["station"], ref: "stations", refCols: ["id"] },
     { table: "vision_obs", cols: ["camera"], ref: "cameras", refCols: ["id"] },
+  ],
+  "Været, oppsettet": [
+    { table: "feeds", cols: ["station"], ref: "stations", refCols: ["id"], skip: ["*"] },
+    { table: "cameras", cols: ["station"], ref: "stations", refCols: ["id"] },
   ],
   Kunnskap: [
     { table: "items", cols: ["kind", "id", "version"], ref: "versions", refCols: ["kind", "id", "version"] },
@@ -228,6 +274,19 @@ async function main(argv) {
       console.log(`  Fingeravtrykk: ${fingerprint(files)}`);
       if (problems.length) { failed++; for (const p of problems) console.error("  Avvik: " + p); }
       else console.log("  Stemmer med manifestet" + (set.file ? " (dagskopien har ikke manifest: sjekk fingeravtrykket)" : ""));
+    }
+    // Sporene og bildene: et fast utvalg av den nyeste hele kopien (filesSample)
+    {
+      const started = Date.now();
+      const r = await filesSample({ dst, dir, privateKey: env.OFFSITE_PRIVATE_KEY });
+      if (!r) { console.error("\nFlylogg, spor og bilder: ingen hel kopi i målet"); failed++; }
+      else {
+        console.log(`\nFlylogg, spor og bilder: kopien fra ${r.day}, utvalg ${r.files.length} av ${r.listed} filer på ${((Date.now() - started) / 1000).toFixed(1)} s`);
+        console.log(`  Fingeravtrykk for utvalget: ${fingerprint(r.files)}`);
+        if (!r.files.length) r.problems.push("utvalget er tomt");
+        if (r.problems.length) { failed++; for (const p of new Set(r.problems)) console.error(`  Avvik: ${p} (${r.problems.filter((x) => x === p).length})`); }
+        else console.log("  Alle filene i utvalget finnes og har riktig størrelse");
+      }
     }
   } finally {
     if (temp) await temp.remove().then(() => console.log("\nLesenøkkelen er slettet."), () => console.error("\nFikk ikke slettet lesenøkkelen. Den går ut av seg selv etter én time."));

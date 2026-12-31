@@ -90,3 +90,44 @@ test("dokumentasjonen nevner alle settene, og koblingene gjelder sett som finnes
   for (const s of SETS) assert.ok(doc.includes(s.name.split(",")[0]), `docs/restore-drill.md nevner ikke ${s.name}`);
   for (const name of Object.keys(RELATIONS)) assert.ok(SETS.some((s) => s.name === name), `RELATIONS har et ukjent sett: ${name}`);
 });
+
+test("utvalget av sporene og bildene: fast utvalg fra den nyeste hele kopien, med størrelse kontrollert", async () => {
+  const { generateKeys, encrypt } = await import("./offsite-crypto.mjs");
+  const { filesSample, sampleOf, fingerprint: fp } = await import("./restore-drill.mjs");
+  const { createHash } = await import("node:crypto");
+  const keys = generateKeys();
+  const files = Object.fromEntries(Array.from({ length: 1500 }, (_, i) => [`x/u1/${i}`, `spor ${i}`]));
+  const picked = sampleOf(Object.keys(files));
+  assert.ok(picked.length > 0 && picked.length < 30, `utvalget er lite (${picked.length})`);
+  const m = new Map();
+  const put = (rel, data) => m.set(rel + ".hn1", encrypt(Buffer.from(data), keys.publicKey, rel + ".hn1"));
+  for (const day of ["2026-12-01", "2026-12-29"]) {
+    for (const [k, v] of Object.entries(files)) put(`flights/files/${day}/${k}`, v);
+    put(`flights/files/${day}/manifest.json`, JSON.stringify({ day, keys: Object.entries(files).map(([key, v]) => ({ key, size: Buffer.byteLength(v) })) }));
+  }
+  put("flights/files/2026-12-31/x/u1/1", "ufullstendig kopi uten manifest");
+  const dst = { list: async (p) => new Map([...m].filter(([k]) => k.startsWith(p)).map(([k, v]) => [k, v.length])), get: async (k) => m.get(k) ?? null };
+  const dir = mkdtempSync(join(tmpdir(), "utvalg-"));
+  try {
+    const r = await filesSample({ dst, dir, privateKey: keys.privateKey });
+    assert.equal(r.day, "2026-12-29");
+    assert.equal(r.listed, 1500);
+    assert.deepEqual(r.problems, []);
+    // Samme fingeravtrykk som regnes ut på filene i R2
+    const want = fp(picked.map((k) => ({ key: k, sha256: createHash("sha256").update(files[k]).digest("hex") })));
+    assert.equal(fp(r.files), want);
+    // En fil i utvalget som mangler eller har feil størrelse, er et avvik
+    m.delete(`flights/files/2026-12-29/${picked[0]}.hn1`);
+    put(`flights/files/2026-12-29/${picked[1] ?? picked[0]}`, "annen lengde på innholdet");
+    const bad = await filesSample({ dst, dir: join(dir, "2"), privateKey: keys.privateKey });
+    assert.ok(bad.problems.includes("en fil i utvalget mangler i kopien"));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("settene for Luftrom, Status og dagskopien av Været kjennes igjen", () => {
+  const keys = ["airspace/backup/2027-01-03/manifest.json", "airspace/backup/2027-01-04/app_kv/0000.ndjson.gz", "status/backup/2027-01-04/manifest.json", "wx/daily/2027-01-04/manifest.json", "wx/backup/2026-12-29/manifest.json"];
+  assert.deepEqual(newest(SETS.find((s) => s.name === "Luftrom"), keys), { day: "2027-01-03", prefix: "airspace/backup/2027-01-03/" });
+  assert.equal(newest(SETS.find((s) => s.name === "Status"), keys).day, "2027-01-04");
+  assert.equal(newest(SETS.find((s) => s.name === "Været, oppsettet"), keys).prefix, "wx/daily/2027-01-04/");
+  assert.equal(newest(SETS.find((s) => s.name === "Været"), keys).day, "2026-12-29");
+});

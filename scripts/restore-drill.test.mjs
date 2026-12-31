@@ -82,3 +82,11 @@ test("finner rader som peker på noe som ikke er med i kopien", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("dokumentasjonen nevner alle settene, og koblingene gjelder sett som finnes (Codex F25)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { RELATIONS } = await import("./restore-drill.mjs");
+  const doc = readFileSync(new URL("../docs/restore-drill.md", import.meta.url), "utf8");
+  for (const s of SETS) assert.ok(doc.includes(s.name.split(",")[0]), `docs/restore-drill.md nevner ikke ${s.name}`);
+  for (const name of Object.keys(RELATIONS)) assert.ok(SETS.some((s) => s.name === name), `RELATIONS har et ukjent sett: ${name}`);
+});

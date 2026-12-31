@@ -19,6 +19,24 @@ i testdatabaser som lages for øvelsen og slettes etterpå.
 | Været (`wx-backup`) | Hver uke. Kopien tar rundt ett og et halvt døgn å lage (29.–31.12.2026) | En uke av målingene, pluss tiden kopien tar. Målingene fra de åpne kildene kan hentes inn igjen | Kontroll av alle delene 4 min. Innlesing ca. 1 300 rader/s gjennom API-et: oppsettet og stasjonene 2 min, alle 12,7 mill. rader anslått 2,5–3 timer |
 | Kopien utenfor Cloudflare | Hver natt fra kl. 04:17 UTC, nye forsøk annenhver time | Det samme som over, pluss tiden fram til kopieringen. Går ingen kjøring, blir kopien eldre uten varsel (se resultatene 29.12.) | Ca. 1 min for alt unntatt sporene (ca. 45 MB) |
 
+## Mål for hvor mye som kan mistes og hvor lenge det kan ta
+
+Målene under er utgangspunktet fra gjennomgangen 31.12.2026, sammenlignet med det som er målt. «Mister høyst» (RPO) er
+hvor gamle data man kan ende med. «Tilbake innen» (RTO) er tiden fra beslutningen om å gjenopprette til tjenesten virker
+igjen, med testdatabase, innlesing og kontroll. Målene kan endres når kostnad eller bruk tilsier det.
+
+| Tjeneste | Mister høyst, mål | Målt | Tilbake innen, mål | Målt | Holder? |
+|---|---|---|---|---|---|
+| Konto | 24 t | Ett døgn | 1 t | 6 s innlesing | Ja |
+| Flylogg, brukertabellene | 24 t | Ett døgn (tidsreise i D1 på minuttet) | 2 t | 5 s innlesing | Ja |
+| Flylogg, spor og bilder | 24 t | Det som kom etter siste kjøring | 2 t | Ikke øvd | Ukjent |
+| Værets oppsett (stasjoner, kilder, kameraer) | 24 t | En uke (ukekopien) | 1 t | 2 min innlesing | Nei: kopien er ukentlig |
+| Værets målinger | 7 døgn | En uke pluss halvannet døgn | 6 t | 2,5–3 t anslått | Nesten: kopien tar for lang tid å lage |
+| Kunnskap | 24 t | Ett døgn | 2 t | 41 s innlesing | Ja |
+| Luftrom | Hentes på nytt | Hentes på nytt (oppsettet i `app_kv` har ingen kopi) | 2 t | Ikke øvd | Ukjent |
+
+Det som ikke holder, er notert under «Gjenstår» nederst.
+
 ## Del 1: kopien i Cloudflare til testdatabaser
 
 For hver database:
@@ -37,6 +55,44 @@ For hver database:
 4. Slett testdatabasene.
 
 Rapporten fra øvelsen har bare antall, tider og kolonnenavn, aldri innhold.
+
+## Del 3: tjenesten selv på den gjenopprettede kopien
+
+Del 1 og 2 viser at radene og bytene kommer tilbake. Del 3 viser at tjenesten virker på dem: koden i repoet kjøres
+lokalt (Miniflare, `wrangler dev`) mot en egen lokal database med kopien. Ingenting i drift brukes. Gjøres av eieren
+med mappa fra del 2 (`--behold`), som slettes etterpå.
+
+Kunnskap (prøvd 31.12.2026 med oppdiktet innhold: kopien leses inn i en tom database, forsiden og leksjonene vises, og
+det som var slettet, er fortsatt slettet):
+
+```powershell
+cd D:\git\hofstadnet\knowledge
+git switch main
+git pull
+$dag = (Get-ChildItem D:\gjenoppretting-ovelse\knowledge\backup | Sort-Object Name | Select-Object -Last 1).FullName
+node scripts\restore.mjs $dag D:\gjenoppretting-ovelse\kunnskap.sql
+npx.cmd wrangler d1 execute hofstadnet-knowledge --local --persist-to .state-ovelse --file D:\gjenoppretting-ovelse\kunnskap.sql
+npx.cmd wrangler dev --persist-to .state-ovelse
+```
+
+Åpne http://localhost:4346/ og se at fagene, en leksjon med tegning og en eksempeldag vises. Stopp med Ctrl+C, og
+slett `.state-ovelse` og mappa:
+
+```powershell
+cd D:\git\hofstadnet\knowledge
+Remove-Item -Recurse -Force .state-ovelse
+Remove-Item -Recurse -Force D:\gjenoppretting-ovelse
+```
+
+Konto og Flylogg gjøres på samme måte med skriptet `scripts/restore.mjs` i hvert repo (README der) og
+`--persist-to .state-ovelse`. Konto trenger skjemaet først (se del 1). Været er for stort til å leses inn lokalt på kort
+tid: der er del 1 kontrollen.
+
+Del 2 kontrollerer også koblingene mellom tabellene (`RELATIONS` i `scripts/restore-drill.mjs`): at hver tilgang og hvert
+token hører til en person i kopien, hver tur til en bruker, hver måling, strøm og hvert kamera til en stasjon, og hver
+gjeldende versjon i Kunnskap til en lagret versjon. Kopien av Været tas over halvannet døgn, så en stasjon som er lagt
+til mens kopien ble laget, kan gi et brudd. Det er da ekte: kopien er ikke ett øyeblikksbilde. De samme koblingene ble
+kontrollert i drift 31.12.2026 uten brudd (felles strømmer i Været har stasjonen `*` og peker ikke på én stasjon).
 
 ## Del 2: kopien utenfor Cloudflare
 
@@ -100,8 +156,9 @@ Funnet: jobben hadde ikke gått siden 27.12. kl. 08:56 UTC. GitHub startet ingen
 (også Samspill, som skal gå hver time, gikk bare fire ganger på 32 timer). Konto kom med i jobben 28.12. og var derfor
 aldri kopiert, og dagskopiene av Flylogg fra 28. og 29.12. manglet. Kontrollen av alder (`max_age_days`) går bare når
 jobben går, så ingenting varslet. Rettet ved å prøve annenhver time. En manuell kjøring 29.12. kl. 09:53 UTC tok igjen alt på 13 min: Konto 28. og 29.12., dagskopiene
-av Flylogg og 11 968 nye spor og bilder. Et
-varsel utenfra når jobben ikke har gått på over et døgn, er neste steg.
+av Flylogg og 11 968 nye spor og bilder. Varselet utenfra kom samme dag: Status henter de siste kjøringene hver time og
+sender e-post når jobben ikke har lykkes på 30 timer (`src/schedules.js` i hofstadnet/status, under Avhengigheter i
+Avansert).
 
 ### 31.12.2026: Været
 
@@ -129,3 +186,14 @@ Del 1, kopien fra 03:23 UTC (`knowledge-backup` `backup/2026-12-31/`). Testdatab
 - Lest inn rad for rad gjennom API-et på 41 s, `quick_check` i orden.
 - Mot driften med SHA-256 per rad: alle 44 rader i `items` og alle 77 versjoner er like, ingen mangler og ingen er endret.
 - Kunnskap kommer med i kopien utenfor Cloudflare fra denne endringen. Del 2 øves når den første hele kopien ligger der.
+
+## Gjenstår
+
+- **Værets oppsett** mister opptil en uke fordi kopien er ukentlig. Målet er ett døgn: en daglig kopi av de små
+  tabellene (oppsettet) i Været, slik Flylogg har en dagskopi ved siden av klubbdataene.
+- **Værets målinger**: kopien tar halvannet døgn å lage og er ikke ett øyeblikksbilde. Hele innlesingen (12,7 mill. rader)
+  er ikke øvd, fordi den skriver like mye som en fjerdedel av månedens plan. Del 1 kontrollerer alle delene.
+- **Spor og bilder i Flylogg** er ikke øvd. De kopieres byte for byte; en øvelse er å hente et utvalg fra kopien og
+  sammenligne sjekksummen med R2.
+- **Luftrom og Status** har ingen kopi av D1 (oppsettet i `app_kv`, lista over det som utløper i Status). Luftrommet
+  hentes på nytt, men oppsettet må legges inn for hånd fra notatene til eieren.

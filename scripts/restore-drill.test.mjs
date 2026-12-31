@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
-import { countRows, fingerprint, newest, rowProblems, SETS } from "./restore-drill.mjs";
+import { countRows, fingerprint, newest, relationProblems, rowProblems, SETS } from "./restore-drill.mjs";
 
 const set = (site) => SETS.find((s) => s.prefix.startsWith(site));
 
@@ -47,6 +47,37 @@ test("teller radene i alle tre formatene og finner avvik mot manifestet", () => 
     const day = countRows(set("flights/db/"), dir, "2026-01-01");
     assert.deepEqual(day.rows, { users: 1, flights: 0 });
     assert.equal(day.expected, null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("finner rader som peker på noe som ikke er med i kopien", () => {
+  const dir = mkdtempSync(join(tmpdir(), "drill-"));
+  try {
+    const put = (p, body) => { mkdirSync(join(dir, p, ".."), { recursive: true }); writeFileSync(join(dir, p), body); };
+    // Konto: én tilgang peker på en person som ikke er med
+    put("account/backup/2026-01-01/people.json", JSON.stringify([{ id: "p1", level: "basic" }]));
+    put("account/backup/2026-01-01/levels.json", JSON.stringify([{ id: "basic" }]));
+    put("account/backup/2026-01-01/grants.json", JSON.stringify([{ person_id: "p1" }, { person_id: "p9" }]));
+    put("account/backup/2026-01-01/manifest.json", JSON.stringify({ tables: ["people", "levels", "grants"], parts: ["people", "levels", "grants"].map((t) => ({ key: `backup/2026-01-01/${t}.json`, table: t })) }));
+    assert.deepEqual(relationProblems(set("account/"), dir, "2026-01-01"), ["grants.person_id → people: 1 rader peker på noe som ikke er i kopien"]);
+
+    // Været: felles strømmer (stasjon «*») og tomme verdier er ikke brudd; en måling uten stasjon er det
+    put("wx/backup/2026-01-01/stations/0.ndjson.gz", gzipSync('{"id":"s1"}\n'));
+    put("wx/backup/2026-01-01/feeds/0.ndjson.gz", gzipSync('{"station":"*"}\n{"station":"s1"}\n'));
+    put("wx/backup/2026-01-01/cameras/0.ndjson.gz", gzipSync('{"id":"c1","station":null}\n'));
+    put("wx/backup/2026-01-01/obs/0.ndjson.gz", gzipSync('{"station":"s1"}\n{"station":"s2"}\n'));
+    put("wx/backup/2026-01-01/manifest.json", JSON.stringify({ tables: ["stations", "feeds", "cameras", "obs"], parts: ["stations", "feeds", "cameras", "obs"].map((t) => ({ key: `backup/2026-01-01/${t}/0.ndjson.gz`, table: t })) }));
+    assert.deepEqual(relationProblems(set("wx/"), dir, "2026-01-01"), ["obs.station → stations: 1 rader peker på noe som ikke er i kopien"]);
+
+    // Kunnskap: koblingen over flere kolonner, og dagskopien i Flylogg
+    put("knowledge/backup/2026-01-01/items.json", JSON.stringify([{ kind: "page", id: "a", version: 2, parent: null }]));
+    put("knowledge/backup/2026-01-01/versions.json", JSON.stringify([{ kind: "page", id: "a", version: 1 }]));
+    put("knowledge/backup/2026-01-01/manifest.json", JSON.stringify({ tables: ["items", "versions"], parts: ["items", "versions"].map((t) => ({ key: `backup/2026-01-01/${t}.json`, table: t })) }));
+    assert.deepEqual(relationProblems(set("knowledge/"), dir, "2026-01-01"), ["items.kind+id+version → versions: 1 rader peker på noe som ikke er i kopien"]);
+    put("flights/db/2026-01-01.json.gz", gzipSync(JSON.stringify({ tables: { users: [{ id: "u1", club: null }], flights: [{ owner: "u1" }], clubs: [] } })));
+    assert.deepEqual(relationProblems(set("flights/db/"), dir, "2026-01-01"), []);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

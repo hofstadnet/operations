@@ -1,6 +1,6 @@
 # Øvelse i gjenoppretting
 
-En sikkerhetskopi er bare verdt noe hvis den kan leses inn igjen. Øvelsen viser at kopiene av Flylogg, Konto og Været
+En sikkerhetskopi er bare verdt noe hvis den kan leses inn igjen. Øvelsen viser at kopiene av Flylogg, Konto, Været og Kunnskap
 kan hentes tilbake til egne testdatabaser, hvor lang tid det tar, og hvor gamle data som mistes. Den rører aldri
 databasene, bøttene eller hemmelighetene i drift: den leser kopiene og leser fra driften for å sammenligne, og skriver bare
 i testdatabaser som lages for øvelsen og slettes etterpå.
@@ -15,6 +15,7 @@ i testdatabaser som lages for øvelsen og slettes etterpå.
 | Flylogg, klubbdataene (`flights-backup` `ext/`) | Hver uke | En uke. Det som mangler, hentes inn igjen fra kilden | Ca. 17 min (759 244 turer) |
 | Flylogg, spor og bilder (`t/`, `img/`, `x/`, `raw/`) | Fortløpende | Det som kom etter siste kjøring | Ikke øvd: filene kopieres byte for byte |
 | Konto (`account-backup`) | Hver natt kl. 03:17 UTC | Ett døgn | 6 s |
+| Kunnskap (`knowledge-backup`) | Hver natt kl. 03:23 UTC, med alle versjonene av innholdet | Ett døgn. Innholdet står ikke i Git | 41 s gjennom API-et (44 + 77 rader) |
 | Været (`wx-backup`) | Hver uke. Kopien tar rundt ett og et halvt døgn å lage (29.–31.12.2026) | En uke av målingene, pluss tiden kopien tar. Målingene fra de åpne kildene kan hentes inn igjen | Kontroll av alle delene 4 min. Innlesing ca. 1 300 rader/s gjennom API-et: oppsettet og stasjonene 2 min, alle 12,7 mill. rader anslått 2,5–3 timer |
 | Kopien utenfor Cloudflare | Hver natt fra kl. 04:17 UTC, nye forsøk annenhver time | Det samme som over, pluss tiden fram til kopieringen. Går ingen kjøring, blir kopien eldre uten varsel (se resultatene 29.12.) | Ca. 1 min for alt unntatt sporene (ca. 45 MB) |
 
@@ -29,6 +30,7 @@ For hver database:
    - Konto: `node scripts/restore.mjs <mappe> drill.sql --behold-tokener --med-tilganger` (README i account). Tabellene
      lages med skjemaet i `src/store.js` først, fordi kopien ikke har det.
    - Været: `restore()` i `src/backup.js` i wx, mot en testbase.
+   - Kunnskap: `node scripts/restore.mjs` i knowledge (README der), mot en testbase.
 3. Kontroller testdatabasen (`PRAGMA quick_check`), tell radene per tabell, og sammenlign rad for rad med driften:
    SHA-256 av hver rad i begge, så ingen innhold trenger å vises. Rader som er endret etter at kopien ble laget, er
    ventet. Alt annet er en feil.
@@ -39,7 +41,7 @@ Rapporten fra øvelsen har bare antall, tider og kolonnenavn, aldri innhold.
 ## Del 2: kopien utenfor Cloudflare
 
 Gjøres av eieren, fordi bare eieren har den private nøkkelen. Skriptet henter den nyeste hele kopien av Konto,
-brukertabellene og klubbdataene i Flylogg og Været, dekrypterer den til en mappe, kontrollerer hver del mot manifestet,
+brukertabellene og klubbdataene i Flylogg, Været og Kunnskap, dekrypterer den til en mappe, kontrollerer hver del mot manifestet,
 teller radene og skriver et fingeravtrykk per sett. Mappa slettes til slutt. Med hovednøkkelen hos Backblaze lager
 skriptet selv en lesenøkkel bare for bøtta, som gjelder i én time og slettes etterpå.
 
@@ -118,3 +120,12 @@ Ukekopien fra 29.12. (`backup/2026-12-29/`, ferdig 31.12. om morgenen, 15 tabell
   kopien av den stasjonen ble tatt.
 - Merk: tabellene er kopiert til ulik tid over rundt halvannet døgn, så kopien er ikke ett øyeblikksbilde. Det er greit for
   målingene, som bare legges til, men oppsettet kan være opptil to døgn eldre enn målingene.
+
+### 31.12.2026: Kunnskap
+
+Del 1, kopien fra 03:23 UTC (`knowledge-backup` `backup/2026-12-31/`). Testdatabasen `restore-drill-knowledge` er slettet.
+
+- Begge delene (`items`, `versions`) stemte med sjekksummen og antall rader i manifestet.
+- Lest inn rad for rad gjennom API-et på 41 s, `quick_check` i orden.
+- Mot driften med SHA-256 per rad: alle 44 rader i `items` og alle 77 versjoner er like, ingen mangler og ingen er endret.
+- Kunnskap kommer med i kopien utenfor Cloudflare fra denne endringen. Del 2 øves når den første hele kopien ligger der.

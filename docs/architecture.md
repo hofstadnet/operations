@@ -82,7 +82,7 @@ Hva som sjekkes og hvem som eier kontraktene: [ecosystem.md](ecosystem.md#kontra
 ```mermaid
 flowchart LR
   cron["Hver natt, eller Run workflow<br/>bare når OFFSITE_ENABLED er true"] --> job["offsite.mjs<br/>miljøet offsite"]
-  r2["R2 flights-backup, wx-backup og account-backup<br/>token som bare kan lese"] --> job
+  r2["R2 flights-backup, wx-backup, account-backup og knowledge-backup<br/>token som bare kan lese"] --> job
   job --> enc["Krypteres per fil<br/>for eierens offentlige nøkkel"]
   enc -->|"S3, nøkkel som bare kan liste og skrive"| ext["Bøtta hos leverandøren<br/>låst 30 dager, slettes etter 40"]
   job -->|"feiler"| issue["Saken «Kopien utenfor Cloudflare feilet»<br/>lukkes når kopieringen går igjen"]

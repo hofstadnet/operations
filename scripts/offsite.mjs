@@ -11,7 +11,9 @@
 //             Delene som skal finnes, leses fra manifestet (expectedFiles, samme kontroll som ved uthenting): mangler en
 //             del manifestet lister i kilden, har den feil størrelse eller sjekksum, eller er den ikke kommet fram til
 //             målet med riktig størrelse, skrives ikke manifestet, og kjøringen feiler. Neste kjøring prøver igjen.
-//             Manifestet kopieres sist, så en mappe med manifest i målet er hel
+//             Manifestet kopieres sist, så en mappe med manifest i målet er hel. Hver del får et tomt merke med versjonen den ble kopiert
+//             fra (sjekksummen i manifestet, ellers ETag i kilden). Merket gjelder bare når det er nyere enn delen, så en
+//             gammel bekreftelse aldri dekker en del fra en annen versjon av kilden
 // `max_age_days` på et sett: kjøringen feiler når den nyeste hele kopien i målet er eldre enn så mange dager.
 // Settene once og complete tas for alle kildene før snapshot, så de store kopiene av filene ikke bruker opp tiden.
 //   snapshot  en full kopi av filene under `prefixes` i <navn>/<target>/<dato>/ når den siste hele er eldre enn
@@ -101,6 +103,19 @@ const isDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 /** Den tomme filen i målet som sier hvilken sjekksum en kopiert del hadde (målet kan listes, ikke leses). */
 export const sumKey = (name, key, sha) => `${name}/${key}.sha256-${sha}`;
 
+/** Den tomme filen i målet som sier hvilken versjon av kilden en kopiert del kom fra: sjekksummen fra manifestet når det
+ *  har den, ellers ETag fra listingen av kilden. Null når ingen av dem finnes (da sjekkes bare størrelsen). */
+export const markKey = (name, key, sha, etag) => (sha ? sumKey(name, key, sha) : etag ? `${name}/${key}.etag-${etag}` : null);
+
+/** Om merket gjelder delen som ligger i målet nå: merket finnes og er skrevet etter delen. En del som er kopiert på nytt
+ *  etter merket (et avbrudd mellom delen og merket, eller kilden som byttet tilbake til en eldre versjon), har ikke merke. */
+export const markValid = (have, data, mark) => {
+  if (!mark) return have.has(data);
+  const d = have.get(data), m = have.get(mark);
+  if (!d || !m) return false;
+  return d.modified == null || m.modified == null || m.modified >= d.modified;
+};
+
 /** Kjører oppgavene med høyst `n` samtidig, og stopper å starte nye når `stop()` sier det. */
 async function pool(items, n, work, stop) {
   let i = 0;
@@ -135,16 +150,18 @@ export async function run(config, { src, dst, now = Date.now(), deadline = Infin
   const order = config.sources.flatMap((s) => s.sets.map((set) => [s, set])).sort(([, a], [, b]) => (a.kind === "snapshot") - (b.kind === "snapshot"));
   for (const [s, set] of order) {
     const from = src(s);
-    {
-      if (stop()) { stats.done = false; break; }
+    // En feil i én kilde (et token som ikke kan lese bøtta, en kilde som ikke svarer) gjør kjøringen failed, men stopper
+    // ikke de andre kildene
+    if (stop()) { stats.done = false; break; }
+    try {
       const before = stats.files;
       if (set.kind === "once") {
         const have = await dst.list(`${s.name}/${set.prefix}`);
         const todo = [...(await from.list(set.prefix)).keys()].filter((k) => !have.has(`${s.name}/${k}${SUFFIX}`)).sort();
         if (!(await pool(todo, parallel, (k) => copy(from, k, s.name), stop))) stats.done = false;
       } else if (set.kind === "complete") {
-        const all = await from.list(set.prefix);
-        const have = await dst.list(`${s.name}/${set.prefix}`);
+        const all = await from.entries(set.prefix);
+        const have = await dst.entries(`${s.name}/${set.prefix}`);
         const dirs = [...new Set([...all.keys()].filter((k) => k.endsWith("/" + set.complete)).map((k) => k.slice(0, -set.complete.length)))].sort();
         for (const dir of dirs) {
           if (have.has(`${s.name}/${dir}${set.complete}${SUFFIX}`)) continue;
@@ -155,41 +172,42 @@ export async function run(config, { src, dst, now = Date.now(), deadline = Infin
           let listed = null;
           try { listed = mdata === null ? null : expectedFiles(`${s.name}/${mkey}`, JSON.parse(mdata.toString("utf8"))); } catch { listed = null; }
           if (listed === null) { stats.failed.push({ source: s.name, set: set.prefix, missing: 1 }); continue; }
-          const want = new Map([...all].filter(([k]) => k.startsWith(dir) && k !== mkey));
+          const want = new Map([...all].filter(([k]) => k.startsWith(dir) && k !== mkey).map(([k, o]) => [k, o.size]));
           let absent = 0;
           const sums = new Map();
           for (const f of listed) {
             const k = f.path.slice(s.name.length + 1);
             if (!all.has(k)) { absent++; continue; }
-            if (f.size !== undefined && all.get(k) !== f.size) { absent++; continue; }
+            if (f.size !== undefined && all.get(k).size !== f.size) { absent++; continue; }
             if (f.sha256) sums.set(k, f.sha256);
-            want.set(k, all.get(k));
+            want.set(k, all.get(k).size);
           }
           if (absent) { stats.failed.push({ source: s.name, set: set.prefix, missing: absent }); continue; }
           const expected = [...want];
-          // Målet kan bare listes, ikke leses. Sjekksummen til det som er kopiert, står derfor i navnet på en tom fil ved
-          // siden av delen (sumKey). En del uten den riktige, kopieres på nytt, så en kopi som fortsetter etter at kilden er
-          // endret, ikke beholder den gamle delen
-          const sumOk = (k) => !sums.has(k) || have.has(sumKey(s.name, k, sums.get(k)));
-          const parts = expected.map(([k]) => k).filter((k) => !have.has(`${s.name}/${k}${SUFFIX}`) || !sumOk(k)).sort();
+          // Målet kan bare listes, ikke leses. Versjonen av kilden en del ble kopiert fra, står derfor i navnet på en tom fil
+          // ved siden av delen (markKey): sjekksummen fra manifestet, ellers ETag fra kilden. Merket skrives etter delen og
+          // gjelder bare når det er nyere enn delen (markValid). En del uten gyldig merke kopieres på nytt, så en kopi som
+          // fortsetter etter avbrudd og endringer i kilden, aldri beholder en eldre del med et merke fra en annen versjon
+          const mark = (k) => markKey(s.name, k, sums.get(k), all.get(k)?.etag);
+          const partOk = (list, k) => list.get(`${s.name}/${k}${SUFFIX}`)?.size === want.get(k) + OVERHEAD && markValid(list, `${s.name}/${k}${SUFFIX}`, mark(k));
+          const parts = expected.map(([k]) => k).filter((k) => !partOk(have, k)).sort();
           const check = (k, data) => !sums.has(k) || createHash("sha256").update(data).digest("hex") === sums.get(k);
           const copyPart = async (k) => {
-            if ((await copy(from, k, s.name, undefined, check)) === null || !sums.has(k)) return;
-            const m = sumKey(s.name, k, sums.get(k));
-            await dst.put(m, Buffer.alloc(0));
-            have.set(m, 0);
+            if ((await copy(from, k, s.name, undefined, check)) === null) return;
+            const m = mark(k);
+            if (m) await dst.put(m, Buffer.alloc(0));
           };
           if (!(await pool(parts, parallel, copyPart, stop))) { stats.done = false; break; }
           // Merket skrives bare når hver del finnes i målet med riktig størrelse og sjekksum. Ellers prøver neste kjøring igjen
-          const got = await dst.list(`${s.name}/${dir}`);
-          const lacking = expected.filter(([k, size]) => got.get(`${s.name}/${k}${SUFFIX}`) !== size + OVERHEAD || (sums.has(k) && !got.has(sumKey(s.name, k, sums.get(k))))).length + bad.size;
+          const got = await dst.entries(`${s.name}/${dir}`);
+          const lacking = expected.filter(([k]) => !partOk(got, k)).length + bad.size;
           bad.clear();
           if (lacking) { stats.failed.push({ source: s.name, set: set.prefix, missing: lacking }); continue; }
           const t = `${s.name}/${mkey}${SUFFIX}`;
           await dst.put(t, encrypt(mdata, config.public_key, t));
           stats.files++;
           stats.bytes += mdata.length;
-          have.set(t, mdata.length + OVERHEAD);
+          have.set(t, { size: mdata.length + OVERHEAD, modified: null });
         }
       } else {
         const base = `${s.name}/${set.target}/`;
@@ -235,6 +253,8 @@ export async function run(config, { src, dst, now = Date.now(), deadline = Infin
         newestSnap.set(base, day);
       }
       stats.sets.push({ source: s.name, set: set.kind === "snapshot" ? set.target : set.prefix, files: stats.files - before });
+    } catch (e) {
+      stats.failed.push({ source: s.name, set: set.kind === "snapshot" ? set.target : set.prefix, error: e.message });
     }
   }
   // Alderen på den nyeste hele kopien per sett i målet. Er den eldre enn `max_age_days`, er kjøringen failed, så saken
@@ -348,7 +368,7 @@ async function main(argv) {
   const stats = await run(config, { src, dst: target("OFFSITE_ACCESS_KEY_ID", "OFFSITE_SECRET_ACCESS_KEY"), deadline: started + config.max_minutes * 6e4 });
   for (const s of stats.sets) console.log(`${s.source} ${s.set}: ${s.files} filer`);
   console.log(`Kopiert ${stats.files} filer (${mb(stats.bytes)}), ${stats.snapshots} hele kopier av filene, på ${Math.round((Date.now() - started) / 6e4)} min.${stats.done ? "" : " Tiden gikk ut, resten tas neste gang."}`);
-  for (const f of stats.failed) console.error(`${f.source} ${f.set}: ${f.missing} filer mangler eller stemmer ikke med manifestet, kopien er ikke merket hel`);
+  for (const f of stats.failed) console.error(f.error ? `${f.source} ${f.set}: ${f.error}` : `${f.source} ${f.set}: ${f.missing} filer mangler eller stemmer ikke med manifestet, kopien er ikke merket hel`);
   for (const a of stats.ages) console.log(`${a.source} ${a.set}: nyeste hele kopi ${a.newest ?? "mangler"}${a.days === null ? "" : ` (${a.days} d)`}`);
   for (const a of stats.stale || []) console.error(`${a.source} ${a.set}: den nyeste hele kopien i målet er ${a.days === null ? "ikke der" : `${a.days} dager gammel`}, over grensen i offsite.json`);
   if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `state=${stats.state}\n`);

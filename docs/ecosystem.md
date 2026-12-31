@@ -87,6 +87,23 @@ innlogging og uten nøkler:
 Hver sjekk prøves tre ganger før den regnes som feil. Den samme sjekken (`--smoke`) kjøres etter hver publisering i
 flights, wx og status.
 
+Samspillet er en kontroll av at sidene er tilgjengelige og virker sammen, ikke av en publisering: det godtar 503 fra
+helsesjekken med vilje, og det setter ikke noe tilbake. Kontrollen av selve publiseringen gjøres i jobben som publiserer,
+i hvert repo: versjonen som kjørte før, lagres, og feiler kontrollen etterpå, settes Workeren tilbake til den.
+
+| Repo | Kontroll etter publisering | Tilbake ved feil |
+|---|---|---|
+| flights | Røyktest | Ja, bare til en versjon som virker mot skjemaet (`scripts/rollback-check.mjs`) |
+| wx | Røyktest, ny versjon kjører, helsesjekken ikke verre enn før (200 før gir krav om 200 etter) | Ja, wx og varselmodulen |
+| app | Ny versjon kjører, røyktest for hver del (`scripts/smoke.mjs`) | Ja |
+| account | Røyktest gjennom den samlede siden | Ja |
+| knowledge | Røyktest | Ja |
+| status | Røyktest | Nei |
+| airspace | Ingen: Workeren har ingen adresse, bare service binding | Nei |
+
+Tilbake ved feil er trygt fordi skjemaene bare utvides (`addColumn`): den forrige versjonen virker mot databasen. Flylogg
+sjekker det i tillegg, fordi noen steg der sletter.
+
 ### Når samspillet feiler
 
 Saken «Samspillet mellom sidene feiler» viser hvilke sjekker som feilet. Kopi ulik eieren: oppdater kopien i repoet som

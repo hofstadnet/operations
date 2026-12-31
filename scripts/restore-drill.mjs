@@ -7,6 +7,8 @@
 // manifestet. Til slutt skrives et fingeravtrykk per sett: SHA-256 over lista «<nøkkel i kilden> <sha256>» sortert, for
 // alle filene unntatt manifest.json (det er kontrollert over, og API-et til R2 gir det ikke alltid tilbake byte for byte).
 // Det samme regnes ut på filene i R2, så like fingeravtrykk betyr at kopien utenfor Cloudflare gir de samme bytene tilbake.
+// Koblingene mellom tabellene kontrolleres også (RELATIONS), fordi rader og sjekksummer ikke viser om det som hører
+// sammen, er med i den samme kopien (en kopi tatt over flere timer kan ha en rad uten raden den peker på).
 // Sporene og bildene (flights/files/) er ikke med: de er store, og innholdet er det samme som i R2.
 //
 // Skriver bare antall, datoer, tabellnavn og sjekksummer, aldri innhold. Mappa slettes etterpå, med mindre --behold er
@@ -52,29 +54,104 @@ export function fingerprint(files) {
   return sha([...files].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)).map((f) => `${f.key} ${f.sha256}\n`).join(""));
 }
 
-/** Rader per tabell i filene som er hentet, og hva manifestet sier, for de tre formatene. */
-export function countRows(set, dir, day) {
+/** Delene i en kopi som { key, table }, for de tre formatene, med manifestet. Dagskopien (file) har ingen deler. */
+function partsOf(set, dir, day) {
   const root = resolve(dir, set.site);
-  const rows = {}, expected = {};
-  if (set.file) {
-    const d = JSON.parse(gunzipSync(readFileSync(resolve(root, `db/${day}.json.gz`))).toString("utf8"));
-    for (const [t, list] of Object.entries(d.tables || {})) rows[t] = list.length;
-    return { rows, expected: null, at: d.at ? new Date(d.at).toISOString() : null };
-  }
   const base = set.prefix.slice(set.site.length + 1) + day + "/";
   const man = JSON.parse(readFileSync(resolve(root, base + "manifest.json"), "utf8"));
   const byTable = man.tables && !Array.isArray(man.tables);
   let parts = Array.isArray(man.parts) ? man.parts : byTable ? Object.entries(man.tables).flatMap(([t, x]) => (x.parts || []).map((p) => ({ ...p, table: t }))) : null;
   // Eldre kopier av Været har ikke lista over delene: da telles filene i mappa for hver tabell
   if (!parts) parts = (man.tables || []).flatMap((t) => (existsSync(resolve(root, base + t)) ? readdirSync(resolve(root, base + t)) : []).map((f) => ({ key: `${base}${t}/${f}`, table: t })));
-  for (const p of parts) {
-    const buf = readFileSync(resolve(root, p.key));
-    const n = p.key.endsWith(".gz") ? gunzipSync(buf).toString("utf8").split("\n").filter(Boolean).length : JSON.parse(buf.toString("utf8")).length;
-    rows[p.table] = (rows[p.table] || 0) + n;
+  return { root, man, byTable, parts };
+}
+
+/** Radene i én del: en JSON-liste, eller én rad per linje når den er pakket (.gz). */
+function partRows(root, key) {
+  const buf = readFileSync(resolve(root, key));
+  return key.endsWith(".gz") ? gunzipSync(buf).toString("utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : JSON.parse(buf.toString("utf8"));
+}
+
+/** Rader per tabell i filene som er hentet, og hva manifestet sier, for de tre formatene. */
+export function countRows(set, dir, day) {
+  const rows = {}, expected = {};
+  if (set.file) {
+    const d = JSON.parse(gunzipSync(readFileSync(resolve(dir, set.site, `db/${day}.json.gz`))).toString("utf8"));
+    for (const [t, list] of Object.entries(d.tables || {})) rows[t] = list.length;
+    return { rows, expected: null, at: d.at ? new Date(d.at).toISOString() : null };
   }
+  const { root, man, byTable, parts } = partsOf(set, dir, day);
+  for (const p of parts) rows[p.table] = (rows[p.table] || 0) + partRows(root, p.key).length;
   if (byTable) for (const [t, x] of Object.entries(man.tables)) expected[t] = x.rows;
   else Object.assign(expected, man.rows || {});
   return { rows, expected, at: man.at || null };
+}
+
+/**
+ * Koblingene mellom tabellene som skal holde i en hel kopi: hver rad i table med en verdi i cols skal ha en rad i ref
+ * med de samme verdiene i refCols. skip er verdier som ikke peker på noe (felles strømmer i Været har stasjonen «*»).
+ * Kontrollert mot driften 31.12.2026: ingen brudd. Klubbdataene i Flylogg er ikke med: de hentes inn igjen fra kilden.
+ */
+export const RELATIONS = {
+  Konto: [
+    { table: "grants", cols: ["person_id"], ref: "people", refCols: ["id"] },
+    { table: "tokens", cols: ["person_id"], ref: "people", refCols: ["id"] },
+    { table: "prefs", cols: ["person_id"], ref: "people", refCols: ["id"] },
+    { table: "people", cols: ["level"], ref: "levels", refCols: ["id"] },
+  ],
+  "Flylogg, brukertabellene": [
+    { table: "flights", cols: ["owner"], ref: "users", refCols: ["id"] },
+    { table: "user_emails", cols: ["user_id"], ref: "users", refCols: ["id"] },
+    { table: "kv", cols: ["user_id"], ref: "users", refCols: ["id"] },
+    { table: "avatars", cols: ["user_id"], ref: "users", refCols: ["id"] },
+    { table: "club_requests", cols: ["user_id"], ref: "users", refCols: ["id"] },
+    { table: "club_requests", cols: ["club_id"], ref: "clubs", refCols: ["id"] },
+    { table: "users", cols: ["club"], ref: "clubs", refCols: ["id"] },
+  ],
+  "Været": [
+    { table: "feeds", cols: ["station"], ref: "stations", refCols: ["id"], skip: ["*"] },
+    { table: "obs", cols: ["station"], ref: "stations", refCols: ["id"] },
+    { table: "obs_hour", cols: ["station"], ref: "stations", refCols: ["id"] },
+    { table: "backfill", cols: ["station"], ref: "stations", refCols: ["id"] },
+    { table: "cameras", cols: ["station"], ref: "stations", refCols: ["id"] },
+    { table: "vision_obs", cols: ["camera"], ref: "cameras", refCols: ["id"] },
+  ],
+  Kunnskap: [
+    { table: "items", cols: ["kind", "id", "version"], ref: "versions", refCols: ["kind", "id", "version"] },
+    { table: "items", cols: ["parent"], ref: "items", refCols: ["id"] },
+  ],
+};
+
+/**
+ * Brutte koblinger i kopien (RELATIONS), som tekster med antall. Leser én tabell om gangen, så store tabeller ikke må
+ * ligge i minnet samtidig: nøklene i ref samles først, så sjekkes radene i table. En tabell som ikke er i kopien, er
+ * ikke et brudd (eldre kopier).
+ */
+export function relationProblems(set, dir, day, relations = RELATIONS[set.name] || []) {
+  if (!relations.length) return [];
+  let tables;
+  if (set.file) {
+    const d = JSON.parse(gunzipSync(readFileSync(resolve(dir, set.site, `db/${day}.json.gz`))).toString("utf8"));
+    tables = (t, each) => { for (const r of d.tables?.[t] || []) each(r); return t in (d.tables || {}); };
+  } else {
+    const { root, parts } = partsOf(set, dir, day);
+    tables = (t, each) => { const ps = parts.filter((p) => p.table === t); for (const p of ps) for (const r of partRows(root, p.key)) each(r); return ps.length > 0; };
+  }
+  const keyOf = (r, cols) => JSON.stringify(cols.map((c) => r[c] ?? null));
+  const out = [];
+  for (const rel of relations) {
+    const keys = new Set();
+    if (!tables(rel.ref, (r) => keys.add(keyOf(r, rel.refCols)))) continue;
+    let broken = 0, seen = false;
+    const has = tables(rel.table, (r) => {
+      seen = true;
+      const v = rel.cols.map((c) => r[c] ?? null);
+      if (v.some((x) => x == null) || (rel.skip && v.length === 1 && rel.skip.includes(v[0]))) return;
+      if (!keys.has(JSON.stringify(v))) broken++;
+    });
+    if (has && seen && broken) out.push(`${rel.table}.${rel.cols.join("+")} → ${rel.ref}: ${broken} rader peker på noe som ikke er i kopien`);
+  }
+  return out;
 }
 
 /** Avvik mellom radene som er talt og manifestet, som tekster. */
@@ -135,14 +212,19 @@ async function main(argv) {
       if (r.missing) problems.push(`${r.missing} deler mangler eller har feil størrelse`);
       if (r.mismatch) problems.push(`${r.mismatch} deler har feil sjekksum`);
       let count = null;
+      let links = null;
       if (!problems.length) {
         count = countRows(set, dir, pick.day);
         problems.push(...rowProblems(count));
+        // Koblingene mellom tabellene (RELATIONS): at radene som hører sammen, er med i den samme kopien
+        links = relationProblems(set, dir, pick.day);
+        problems.push(...links);
       }
       const files = keys.filter((k) => k.startsWith(pick.prefix) && !k.endsWith("/manifest.json")).map((k) => ({ key: k.slice(set.site.length + 1), sha256: sha(readFileSync(resolve(dir, k))) }));
       const secs = ((Date.now() - started) / 1000).toFixed(1);
       console.log(`\n${set.name}: kopien fra ${pick.day}${count?.at ? ` (laget ${count.at})` : ""}, ${r.files} filer på ${secs} s`);
       if (count) console.log("  Rader: " + Object.entries(count.rows).map(([t, n]) => `${t} ${n}`).join(", "));
+      if (links && !links.length && RELATIONS[set.name]) console.log(`  Koblingene mellom tabellene holder (${RELATIONS[set.name].length} kontrollert)`);
       console.log(`  Fingeravtrykk: ${fingerprint(files)}`);
       if (problems.length) { failed++; for (const p of problems) console.error("  Avvik: " + p); }
       else console.log("  Stemmer med manifestet" + (set.file ? " (dagskopien har ikke manifest: sjekk fingeravtrykket)" : ""));

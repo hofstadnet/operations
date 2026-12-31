@@ -15,7 +15,7 @@ i testdatabaser som lages for øvelsen og slettes etterpå.
 | Flylogg, klubbdataene (`flights-backup` `ext/`) | Hver uke | En uke. Det som mangler, hentes inn igjen fra kilden | Ca. 17 min (759 244 turer) |
 | Flylogg, spor og bilder (`t/`, `img/`, `x/`, `raw/`) | Fortløpende | Det som kom etter siste kjøring | Ikke øvd: filene kopieres byte for byte |
 | Konto (`account-backup`) | Hver natt kl. 03:17 UTC | Ett døgn | 6 s |
-| Været (`wx-backup`) | Hver uke | En uke av målingene. Målingene fra de åpne kildene kan hentes inn igjen | Ca. 4 min (kopien fra 25.12.) |
+| Været (`wx-backup`) | Hver uke. Kopien tar rundt ett og et halvt døgn å lage (29.–31.12.2026) | En uke av målingene, pluss tiden kopien tar. Målingene fra de åpne kildene kan hentes inn igjen | Kontroll av alle delene 4 min. Innlesing ca. 1 300 rader/s gjennom API-et: oppsettet og stasjonene 2 min, alle 12,7 mill. rader anslått 2,5–3 timer |
 | Kopien utenfor Cloudflare | Hver natt fra kl. 04:17 UTC, nye forsøk annenhver time | Det samme som over, pluss tiden fram til kopieringen. Går ingen kjøring, blir kopien eldre uten varsel (se resultatene 29.12.) | Ca. 1 min for alt unntatt sporene (ca. 45 MB) |
 
 ## Del 1: kopien i Cloudflare til testdatabaser
@@ -100,3 +100,21 @@ aldri kopiert, og dagskopiene av Flylogg fra 28. og 29.12. manglet. Kontrollen a
 jobben går, så ingenting varslet. Rettet ved å prøve annenhver time. En manuell kjøring 29.12. kl. 09:53 UTC tok igjen alt på 13 min: Konto 28. og 29.12., dagskopiene
 av Flylogg og 11 968 nye spor og bilder. Et
 varsel utenfra når jobben ikke har gått på over et døgn, er neste steg.
+
+### 31.12.2026: Været
+
+Ukekopien fra 29.12. (`backup/2026-12-29/`, ferdig 31.12. om morgenen, 15 tabeller, 12,7 millioner rader). Testdatabasen
+`restore-drill-wx` er slettet.
+
+- Alle 2 552 deler (182 MB) stemte med sjekksummen og antall rader i manifestet. Det tok 4 min å lese og kontrollere dem.
+- Lest inn: alle tabellene unntatt målingene (132 000 rader, også oppsettet `sources`, `auth_keys`, `cameras`, `app_kv` og
+  `places`, som manglet i kopien fra 25.12.), og en prøve på 100 000 timer (`obs_hour`) og 50 000 målinger (`obs`). Det
+  gikk med ca. 1 300 rader i sekundet, så alt tar 2,5–3 timer. Hele innlesingen ble ikke gjort, fordi den skriver
+  12,7 millioner rader og bruker en fjerdedel av det som er med i planen for en måned. Skjemaet ble tatt fra driften.
+- Mot driften: alle radene i oppsettet er like. Stasjonene, strømmene og kameraene har de samme radene; det som er
+  endret, er felt som oppdateres hele tiden (varsel, batteri, neste henting, siste bilde). `app_kv` har 19 av 44 rader:
+  tilstanden til jobbene er ikke med, med vilje. `model_days` har 59 808 av 63 419: varslene som er hentet etter kopien.
+  For de samme stasjonene og tidene som prøven har driften 2 % flere timer og 12 % flere målinger, alt kommet etter at
+  kopien av den stasjonen ble tatt.
+- Merk: tabellene er kopiert til ulik tid over rundt halvannet døgn, så kopien er ikke ett øyeblikksbilde. Det er greit for
+  målingene, som bare legges til, men oppsettet kan være opptil to døgn eldre enn målingene.

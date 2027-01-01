@@ -7,7 +7,7 @@ grunnen.
 | Del | Kode | Settes med |
 |---|---|---|
 | GitHub: organisasjon, team, repoer, regelsett, miljøer, variabler | `github.json` | `node scripts/apply-settings.mjs --apply` |
-| Cloudflare: DNS, CAA, DNSSEC, soneinnstillinger, WAF, rate limiting, videresending fra www, roboter, varsler | `infra/hofstad.net/` i hofstadnet-web | «Infrastruktur» (`infra.yml`) i hofstadnet-web, apply etter merge og godkjenning |
+| Cloudflare: DNS, CAA, DNSSEC, soneinnstillinger, WAF, rate limiting, videresending fra www, roboter, varsler | `infra/hofstad.net/` i hofstadnet-web | «Infrastruktur» (`infra.yml`) i hofstadnet-web, apply etter merge (uten godkjenning fram til testpilotene er med, [0006](decisions/0006-cloudflare-uten-godkjenning.md)) |
 | Workeren `hofstadnet-web` og domenene hofstad.net og www.hofstad.net | `wrangler.jsonc` i hofstadnet-web | Workers Builds, ved hver endring i `main` |
 | Sikkerhetshoder, CSP og videresendinger på siden | `public/_headers` og `public/_redirects` i hofstadnet-web | Workers Builds |
 | Statussiden status.hofstad.net: Workeren, D1 og Access | `worker/infra/` og `worker/wrangler.jsonc` i status | «Worker infrastructure» og «Worker» i status. Stegene står i `worker/README.md` der |
@@ -104,7 +104,7 @@ miljøene, men er to forskjellige tokens: `tofu-plan` kan bare lese state.
 |---|---|---|---|
 | hofstadnet-web | miljøet `tofu-plan` | `CLOUDFLARE_API_TOKEN_READ` | Cloudflare, kontotokenet `hofstadnet-tofu-read` (bare lesing, for plan, drift og tokenutløp) |
 | hofstadnet-web | miljøet `tofu-plan` | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Cloudflare R2, tokenet `hofstadnet-tofu-state-read` (Object Read) |
-| hofstadnet-web | miljøet `cloudflare` | `CLOUDFLARE_API_TOKEN` | Cloudflare, kontotokenet `hofstadnet-tofu`. Bare apply, etter godkjenning fra teamet `maintainers` |
+| hofstadnet-web | miljøet `cloudflare` | `CLOUDFLARE_API_TOKEN` | Cloudflare, kontotokenet `hofstadnet-tofu`. Bare apply (uten godkjenning fram til testpilotene er med, [0006](decisions/0006-cloudflare-uten-godkjenning.md)) |
 | hofstadnet-web | miljøet `cloudflare` | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Cloudflare R2, tokenet `hofstadnet-tofu-state` (Object Read & Write) |
 | hofstadnet-web | begge miljøene | `TOFU_STATE_PASSPHRASE` | Passordbehandleren (krypterer state) |
 | hofstadnet-web | begge miljøene | `ALERT_EMAIL` | Adressen for varsler fra Cloudflare |

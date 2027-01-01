@@ -41,6 +41,8 @@ operations). Skriptet kan kjøres på nytt: hvert steg ser hva som alt er gjort,
    `--allow-missing`). `SOURCE_TERMS` legges inn fra `--terms`.
 8. Starter Infrastruktur og Build på `main` i det nye. Vil infra endre noe, venter kjøringen på godkjenning i miljøet
    `cloudflare`, og kontrollen er rød til planen er lest.
+   Fram til testpilotene er med har `cloudflare` ingen godkjennere ([0006](decisions/0006-cloudflare-uten-godkjenning.md)), så
+   apply kjører med en gang.
 9. Kontrollen (samme som `--verify`).
 
 Godkjenningene i `flytting` og `cloudflare` (for Flytting) gjør skriptet selv med tokenet til den som kjører det.

@@ -214,9 +214,7 @@
           "secrets": ["ALERT_EMAIL", "CLOUDFLARE_API_TOKEN_READ", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
         },
         "cloudflare": {
-          "_about": "OpenTofu apply. Bare main, etter godkjenning. Skrivetokenet til Cloudflare og R2-tokenet som kan skrive state.",
-          "reviewers": [{ "team": "maintainers" }],
-          "prevent_self_review": false,
+          "_about": "OpenTofu apply. Bare main, uten godkjenning fram til testpilotene er med (beslutning 0006). Skrivetokenet til Cloudflare og R2-tokenet som kan skrive state.",
           "secrets": ["ALERT_EMAIL", "CLOUDFLARE_API_TOKEN", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
         }
       },
@@ -258,9 +256,7 @@
           "secrets": ["CLOUDFLARE_API_TOKEN_READ", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
         },
         "cloudflare": {
-          "_about": "OpenTofu apply. Bare main, etter godkjenning. Skrivetokenet til Cloudflare og R2-tokenet som kan skrive state.",
-          "reviewers": [{ "team": "maintainers" }],
-          "prevent_self_review": false,
+          "_about": "OpenTofu apply. Bare main, uten godkjenning fram til testpilotene er med (beslutning 0006). Skrivetokenet til Cloudflare og R2-tokenet som kan skrive state.",
           "secrets": ["CLOUDFLARE_API_TOKEN", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
         },
         "flytting": {
@@ -306,9 +302,7 @@
           "secrets": ["CLOUDFLARE_API_TOKEN_READ", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
         },
         "cloudflare": {
-          "_about": "OpenTofu apply. Bare main, etter godkjenning. Skrivetokenet til Cloudflare og R2-tokenet som kan skrive state.",
-          "reviewers": [{ "team": "maintainers" }],
-          "prevent_self_review": false,
+          "_about": "OpenTofu apply. Bare main, uten godkjenning fram til testpilotene er med (beslutning 0006). Skrivetokenet til Cloudflare og R2-tokenet som kan skrive state.",
           "secrets": ["CLOUDFLARE_API_TOKEN", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
         },
         "flytting": {
@@ -358,9 +352,7 @@
           "secrets": ["CLOUDFLARE_API_TOKEN_READ", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
         },
         "cloudflare": {
-          "_about": "OpenTofu apply for worker/infra. Bare main, etter godkjenning. Skrivetokenet til Cloudflare og R2-tokenet som kan skrive state.",
-          "reviewers": [{ "team": "maintainers" }],
-          "prevent_self_review": false,
+          "_about": "OpenTofu apply for worker/infra. Bare main, uten godkjenning fram til testpilotene er med (beslutning 0006). Skrivetokenet til Cloudflare og R2-tokenet som kan skrive state.",
           "secrets": ["CLOUDFLARE_API_TOKEN", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
         },
         "production": {
@@ -520,9 +512,7 @@
           "secrets": ["CLOUDFLARE_API_TOKEN_READ", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
         },
         "cloudflare": {
-          "_about": "OpenTofu apply for infra/. Bare main, etter godkjenning. Skrivetokenet til Cloudflare og R2-tokenet som kan skrive state.",
-          "reviewers": [{ "team": "maintainers" }],
-          "prevent_self_review": false,
+          "_about": "OpenTofu apply for infra/. Bare main, uten godkjenning fram til testpilotene er med (beslutning 0006). Skrivetokenet til Cloudflare og R2-tokenet som kan skrive state.",
           "secrets": ["CLOUDFLARE_API_TOKEN", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
         },
         "production": {

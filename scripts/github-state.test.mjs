@@ -158,7 +158,9 @@ test("github.json i repoet er gyldig, og standardverdiene slås sammen riktig", 
   const web = expandRepo(config, "hofstadnet-web");
   assert.equal(web.rulesets["Main protection"].rules.required_status_checks.strict_required_status_checks_policy, true);
   assert.equal(web.rulesets["Main protection"].rules.pull_request.dismiss_stale_reviews_on_push, false);
-  assert.deepEqual(web.environments.cloudflare.reviewers, [{ team: "maintainers" }]);
+  // Uten godkjenning fram til testpilotene er med (beslutning 0006). Flytting krever den fortsatt.
+  assert.deepEqual(web.environments.cloudflare.reviewers, []);
+  assert.deepEqual(expandRepo(config, "flights").environments.flytting.reviewers, [{ team: "maintainers" }]);
   assert.equal(web.security.private_vulnerability_reporting, true);
   assert.equal(web.security.code_security_configuration, "hofstadnet-org-config-1");
   // Køen tester den sammenslåtte koden, så kravet om oppdatert gren skal være av der køen er på, ellers må hver PR testes to ganger

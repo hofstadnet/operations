@@ -16,6 +16,7 @@ grunnen.
 | Værtjenesten wx.hofstad.net: Workeren, D1, R2 og Access (samme Google-innlogging som flights) | `infra/` og `wrangler.jsonc` i wx | «Infrastructure» og «Build» i wx. Rekkefølgen står i `infra/README.md` der |
 | Utløpsdatoer for tokens, `security.txt` og domenet | Databasen til statussiden (Avansert › Avhengigheter, «Last ned lista» gir en fil) | E-post fra statussiden |
 | Kontroll av alt over | `github.json`, `certificates.json`, `infra/` | «Revisjon», «Sertifikatsjekk», avvikssjekken i `infra.yml` |
+| Kontroll av npm-pakkene i repoene | `scripts/npm-audit.mjs` | «Pakkesjekk» |
 
 ## 1. Kontoer (manuelt)
 
@@ -45,7 +46,7 @@ lagret utenfor tjenestene, og innloggingen i passordbehandleren.
 
      | App | Rettigheter | Repoer |
      |---|---|---|
-     | HofstadNET Audit (egen app) | Administration, Environments, Pages, Secrets, Variables, Organization administration og Members (lese) | alle |
+     | HofstadNET Audit (egen app) | Administration, Dependabot alerts, Environments, Pages, Secrets, Variables, Organization administration og Members (lese) | alle |
      | HofstadNET Status (egen app) | Contents og Issues (skrive). Upptime skriver til `main` med den, og den er unntatt fra regelsettet | status |
      | Cloudflare Workers and Pages | Installeres fra Cloudflare når Workers Builds kobles til (steg 4) | hofstadnet-web |
      | Claude, ChatGPT Codex Connector | Installeres fra tjenestene | alle (godtatt av eieren) |
@@ -145,7 +146,7 @@ når de skal flyttes.
 ## 6. Kontroll
 
 1. `node scripts/apply-settings.mjs --check` gir ingen endringer utover det som er manuelt.
-2. «Revisjon» og «Sertifikatsjekk» her, og «Infrastruktur» og «Bygg» i hofstadnet-web, kjøres med
+2. «Revisjon», «Pakkesjekk» og «Sertifikatsjekk» her, og «Infrastruktur» og «Bygg» i hofstadnet-web, kjøres med
    «Run workflow» og går grønt. Planen i «Infrastruktur» viser «No changes».
 3. https://hofstad.net, https://www.hofstad.net (videresendes) og https://status.hofstad.net svarer, og DNSSEC
    valideres (`delegationSigned` i https://rdap.org/domain/hofstad.net).

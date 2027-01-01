@@ -1,9 +1,9 @@
 # operations
 
 Drift og administrasjon av GitHub-organisasjonen hofstadnet: innstillingene i GitHub som kode, en ukentlig kontroll av
-dem, kontroll av sertifikatene for hofstad.net og varsler før tokens, `security.txt` og domenet utløper. Koden og
-dokumentasjonen for selve nettstedet ligger i [hofstadnet-web](https://github.com/hofstadnet/hofstadnet-web)
-(`docs/operations.md` og `infra/`).
+dem, en daglig kontroll av npm-pakkene i repoene, kontroll av sertifikatene for hofstad.net og varsler før tokens,
+`security.txt` og domenet utløper. Koden og dokumentasjonen for selve nettstedet ligger i
+[hofstadnet-web](https://github.com/hofstadnet/hofstadnet-web) (`docs/operations.md` og `infra/`).
 
 Repoet er offentlig med vilje: organisasjonen er på GitHub Free, og der får private repoer ikke regelsett eller miljøer
 med hemmeligheter. Se [docs/decisions/0001-public-operations-repo.md](docs/decisions/0001-public-operations-repo.md).
@@ -18,6 +18,7 @@ navn.
 |---|---|
 | `github.json`, `scripts/apply-settings.mjs`, `scripts/github-state.mjs` | GitHub-innstillingene for organisasjonen og hvert repo som kode. Se [Innstillinger som kode](#innstillinger-som-kode) |
 | `scripts/audit.mjs`, `.github/workflows/audit.yml` | «Revisjon»: hver mandag sjekker den organisasjonen og hvert repo mot `github.json`, og holder én sak «Avvik i grunnoppsettet» oppdatert til alt er i orden. Leser med GitHub-appen «HofstadNET Audit» (bare lesetilgang). Jobben `validate` kontrollerer fila og kjører testene på alle pull requests |
+| `scripts/npm-audit.mjs`, `.github/workflows/npm-audit.yml` | «Pakkesjekk»: hver dag spør den npm om kjente sårbarheter i alle `package-lock.json` i repoene, og holder én sak «npm-pakker må ses på» åpen så lenge npm kjenner en som Dependabot ikke har varslet om. Saken har bare antallet. Se [Sårbare npm-pakker](#sårbare-npm-pakker) |
 | `certificates.json`, `scripts/certificate-check.mjs`, `.github/workflows/certificate-check.yml` | «Sertifikatsjekk»: hver dag leser den sertifikatene for hofstad.net i Certificate Transparency-loggene (Cert Spotter) og oppretter én sak for hvert sertifikat fra en utsteder eller for et navn som ikke står i `certificates.json`. Vanlige fornyelser gir ingen sak |
 | `crosscheck.json`, `scripts/crosscheck.mjs`, `.github/workflows/crosscheck.yml` | «Samspill»: hver time, og etter hver publisering i flights, wx og status, sjekker den utenfra og uten innlogging at kopiene av kontraktene mellom repoene er like dem hos eieren, at forsidene svarer (også app.hofstad.net og delene der), at `/api/` er lukket, at stiene som bare brukes på tjenestenes egne adresser gir 404 på app.hofstad.net, at statussiden har ferske rapporter og at lenkene mellom sidene virker. Holder én sak åpen så lenge noe feiler. Se [docs/ecosystem.md](docs/ecosystem.md#kontrakter-og-samspill) |
 | `offsite.json`, `scripts/offsite.mjs`, `.github/workflows/offsite.yml` | «Kopi utenfor Cloudflare»: hver natt kopieres sikkerhetskopiene til Flylogg, Været, Konto, Kunnskap, Luftrom og Status kryptert til en bøtte hos Backblaze B2 i EU, låst i 30 dager. Hoppes over når `OFFSITE_ENABLED` ikke er `true`. Se [docs/offsite.md](docs/offsite.md) |
@@ -113,22 +114,63 @@ Revisjonen leser innstillinger i hvert repo, noe `GITHUB_TOKEN` ikke kan. Den br
 
 1. hofstadnet → Settings → Developer settings → GitHub Apps → New GitHub App. Navn «HofstadNET Audit», hjemmeside
    `https://github.com/hofstadnet`, Webhook «Active» av, «Only on this account».
-   Repository permissions, alle Read-only: Administration, Environments, Pages, Secrets og Variables (Metadata legges
-   til). Organization permissions: Administration = Read-only, Members = Read-only. Ingenting annet. Secrets gir bare
-   navnene, aldri verdiene.
+   Repository permissions, alle Read-only: Administration, Dependabot alerts, Environments, Pages, Secrets og Variables
+   (Metadata legges til). Organization permissions: Administration = Read-only, Members = Read-only. Ingenting annet.
+   Secrets gir bare navnene, aldri verdiene. Dependabot alerts brukes bare av
+   [Pakkesjekk](#sårbare-npm-pakker).
 2. På siden til appen: noter **Client ID**, og velg «Generate a private key».
 3. «Install App» → hofstadnet → «All repositories», så nye repoer også sjekkes.
 4. I dette repoet → Settings → Secrets and variables → Actions → Variables: `AUDIT_APP_CLIENT_ID` (Client ID). Legg
    den også inn under `repos.operations.variables` i `github.json`.
 5. Settings → Environments → `audit` (bare `main`) → hemmeligheten `AUDIT_APP_PRIVATE_KEY` (hele `.pem`-filen). Slett
    deretter `.pem`-filen.
-6. Actions → «Revisjon» → «Run workflow».
+6. Actions → «Revisjon» → «Run workflow», og det samme for «Pakkesjekk».
 
-Jobben hoppes over så lenge `AUDIT_APP_CLIENT_ID` ikke er satt, så sjekkene er grønne uten appen.
+En rettighet som legges til senere, må også godtas for organisasjonen: hofstadnet → Settings → GitHub Apps →
+«HofstadNET Audit».
+
+Revisjonen hoppes over så lenge `AUDIT_APP_CLIENT_ID` ikke er satt, så sjekkene er grønne uten appen.
 
 Revisjonen kontrollerer også miljøene, Pages og navnene på hemmelighetene. Variablene hopper den over, fordi
 `actions/create-github-app-token` ikke kan be om den tilgangen. Det står som merknad i saken, og variablene kontrolleres
 når en eier kjører `node scripts/apply-settings.mjs`.
+
+## Sårbare npm-pakker
+
+Dependabot-varslene kan komme sent eller utebli, og «Revisjon» ser bare at varslingen er slått på. «Pakkesjekk» spør
+derfor npm direkte, hver dag:
+
+1. Finner hver `package-lock.json` på `main` i alle repoene, også i undermapper.
+2. Spør npm om kjente sårbarheter i versjonene i låsefila. Det er samme spørsmål og svar som med
+   `npm audit --package-lock-only`, og ingen pakker installeres.
+3. Sammenligner med Dependabot-varslene i repoet. Et funn er en sårbarhet som npm kjenner, og som verken har et åpent
+   varsel eller et varsel eieren har avvist, for samme pakke i samme mappe.
+
+| Resultat | Hva som skjer |
+|---|---|
+| Funn | Saken «npm-pakker må ses på» opprettes eller oppdateres. Flere funn enn sist gir en kommentar, men et nytt funn i stedet for et gammelt gjør det ikke |
+| Ingen funn | Saken lukkes |
+| npm eller GitHub svarer ikke, eller en låsefil kan ikke leses | Kjøringen blir rød og sier hva som ikke ble kontrollert. En åpen sak blir stående |
+
+npm må også kjenne igjen en gammel pakke med kjente sårbarheter i hver kjøring. Gjør den ikke det, regnes et svar uten
+sårbarheter som en feil, ikke som «ingen funn».
+
+**Alle kan lese saken og loggen, så de har bare antallet.** Eieren ser pakkene og repoene lokalt, med innloggingen fra
+`gh`:
+
+```bash
+node scripts/npm-audit.mjs --details
+```
+
+Oppdater pakken i repoet som vanlig. Hvilken pakke som er sårbar i hvilket repo, skal ikke stå i en sak, en pull request
+eller en commit-melding før det er rettet.
+
+Varslene leses med et token fra [HofstadNET Audit](#audit-appen) som ikke kan noe annet. Mangler appen rettigheten
+Dependabot alerts, går kontrollen likevel, men da er alt npm finner, et funn, også det GitHub har varslet om, og
+«Revisjon» melder rettigheten som avvik.
+
+Et varsel GitHub har avvist av seg selv (auto-dismissed), teller ikke som varslet, for det har ingen sett. Skal et slikt
+funn bli stående, åpnes varselet igjen og avvises for hånd.
 
 ## Når et token eller en dato fornyes
 
@@ -150,6 +192,7 @@ node scripts/apply-settings.mjs --validate     # kontrollerer github.json
 node scripts/certificate-check.mjs --validate  # kontrollerer certificates.json
 node scripts/crosscheck.mjs --validate         # kontrollerer crosscheck.json
 node scripts/crosscheck.mjs                    # samspillet mellom sidene, med nettverk (bare lesing)
+node scripts/npm-audit.mjs                     # sårbare npm-pakker i repoene, med nettverk (bare lesing)
 ```
 
 ## Sikkerhet

@@ -1,0 +1,93 @@
+name: Pakkesjekk
+
+# Spør npm hver dag om kjente sårbarheter i alle package-lock.json i organisasjonen (scripts/npm-audit.mjs), og holder én
+# sak åpen så lenge npm kjenner en sårbarhet som GitHub ikke har varslet om. Dependabot-varslene kan komme sent eller
+# utebli, og «Revisjon» ser bare at varslingen er slått på.
+#
+# Alle kan lese loggen og saken. De har derfor bare antallet, aldri hvilken pakke eller hvilket repo det gjelder. Eieren
+# ser det med «node scripts/npm-audit.mjs --details» (README).
+#
+# Repoene leses med GITHUB_TOKEN. Varslene leses med et token fra GitHub-appen «HofstadNET Audit» som ikke kan noe annet,
+# med nøkkelen i miljøet «audit» (bare main). Mangler appen rettigheten, går jobben videre, og alt npm finner, meldes.
+#
+# Svarer ikke npm eller GitHub, blir jobben rød, og saken blir stående. Skriptet testes av «validate» i audit.yml.
+
+on:
+  schedule:
+    - cron: "11 3 * * *" # hver dag 03:11 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: npm-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  npm-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: audit
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Token som bare kan lese Dependabot-varsler
+        id: app
+        if: vars.AUDIT_APP_CLIENT_ID != ''
+        continue-on-error: true
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.AUDIT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AUDIT_APP_PRIVATE_KEY }}
+          # Alle repoer med vilje: nye repoer skal også kontrolleres.
+          owner: ${{ github.repository_owner }} # zizmor: ignore[github-app]
+          permission-vulnerability-alerts: read
+
+      - name: Spør npm, og sammenlign med varslene
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALERTS_TOKEN: ${{ steps.app.outputs.token }}
+          ORG: ${{ github.repository_owner }}
+        run: |
+          set -o pipefail
+          node scripts/npm-audit.mjs 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Går også når noe ikke kunne kontrolleres, så funn i resten blir meldt. Da blir en åpen sak stående som den er.
+      - name: Oppdater saken
+        if: ${{ !cancelled() && steps.check.outputs.findings != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FINDINGS: ${{ steps.check.outputs.findings }}
+          COMPLETE: ${{ steps.check.outcome == 'success' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="npm-pakker må ses på"
+          n=$(gh issue list --state open --app github-actions --search "in:title \"$title\"" --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          {
+            echo "Funn som må ses på: $FINDINGS"
+            echo
+            echo "npm kjenner sårbarheter i pakkene i repoene som GitHub ikke har varslet om. Kunne ikke varslene leses, er alt npm finner, regnet med. Det står i så fall i kjøringen."
+            echo
+            echo "Alle kan lese denne saken, så den sier ikke hvilke pakker og repoer det gjelder. Ikke skriv det her før det er rettet."
+            echo
+            echo "Kjør \`node scripts/npm-audit.mjs --details\` lokalt for å se dem (se «Sårbare npm-pakker» i README). Saken lukkes av seg selv når pakkene er oppdatert, eller når GitHub har varslet. Kjøring: $RUN_URL"
+          } > "$RUNNER_TEMP/body.md"
+          if [ -z "$n" ]; then
+            if [ "$FINDINGS" -gt 0 ]; then gh issue create --title "$title" --body-file "$RUNNER_TEMP/body.md"; fi
+          elif [ "$COMPLETE" != true ]; then
+            echo "Kontrollen er ikke fullstendig, så sak $n blir stående som den er."
+          elif [ "$FINDINGS" -eq 0 ]; then
+            gh issue close "$n" --comment "Ingen funn som må ses på lenger: $RUN_URL"
+          else
+            # En endret tekst gir ikke noe varsel fra GitHub, så flere funn enn sist får en kommentar.
+            before=$(gh issue view "$n" --json body --jq '.body | capture("(?<n>[0-9]+)").n')
+            gh issue edit "$n" --body-file "$RUNNER_TEMP/body.md"
+            if [ "$FINDINGS" -gt "${before:-0}" ]; then gh issue comment "$n" --body "Flere funn enn sist ($before → $FINDINGS): $RUN_URL"; fi
+          fi

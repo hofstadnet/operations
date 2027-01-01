@@ -24,8 +24,10 @@ aldri hemmelige verdier.
   `persist-credentials: false` på hver checkout.
 - Ingen arbeidsflyt bruker `pull_request_target`, som GitHub blokkerer i offentlige repoer. Automatisk merge av
   Dependabot kjører på `pull_request` (se `docs/decisions/0002-no-pull-request-target.md`).
-- Revisjonen leser organisasjonen med en GitHub-app som bare har lesetilgang. Privatnøkkelen er en secret i miljøet
+- Revisjonen og pakkesjekken bruker en GitHub-app som bare har lesetilgang. Privatnøkkelen er en secret i miljøet
   `audit`, som bare tillater `main`, så pull requests ser den aldri.
+- Pakkesjekken spør npm hver dag om kjente sårbarheter i låsefilene i alle repoene, i tillegg til Dependabot-varslene.
+  Saken og loggen har bare antallet, så de viser ikke hvilken pakke som er sårbar i hvilket repo.
 - Ingen hemmeligheter i repoet. `.gitignore` blokkerer `.env` og nøkkelfiler.
 - Secret scanning med push protection, Dependabot-varsler og sikkerhetsoppdateringer er slått på (organisasjonens
   oppsett for kodesikkerhet), og private sårbarhetsrapporter er slått på.

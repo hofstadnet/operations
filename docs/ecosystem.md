@@ -22,7 +22,7 @@ i hvert repo. Gjenoppbyggingen står i [rebuild.md](rebuild.md).
 Sikkerhetskopiene i `flights-backup`, `wx-backup`, `account-backup`, `knowledge-backup`, `airspace-backup` og `status-backup` kopieres hver natt kryptert til en bøtte utenfor Cloudflare av
 operations ([offsite.md](offsite.md)).
 
-Repoene uten egen side: operations (innstillingene i GitHub, revisjon, sertifikater, utløp, kopien utenfor Cloudflare), guidelines (felles
+Repoene uten egen side: operations (innstillingene i GitHub, revisjon, sårbare npm-pakker, sertifikater, utløp, kopien utenfor Cloudflare), guidelines (felles
 retningslinjer), repo-template (malen for nye repoer) og `.github` (felles filer for organisasjonen).
 
 ## Slik henger det sammen

@@ -364,8 +364,8 @@
           "secrets": ["CLOUDFLARE_API_TOKEN", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "TOFU_STATE_PASSPHRASE"]
         },
         "production": {
-          "_about": "Publisering av Workeren (jobben deploy i worker.yml). Bare main, uten godkjenning, og bare etter jobben origin. Deploytokenet, lesetokenet som finner databasen og Access-appen, e-postadressen til eieren, og tokenet som leser loggene til Workerne for Avansert (CF_ANALYTICS_TOKEN). ROTATION_REPORT_KEY: nøkkelen rapportene fra fornyeren av tokenene signeres med (token-rotator, scripts/setup.ps1).",
-          "secrets": ["CF_ANALYTICS_TOKEN", "CLOUDFLARE_API_TOKEN_READ", "CLOUDFLARE_DEPLOY_TOKEN", "OWNER_EMAIL", "ROTATION_REPORT_KEY"]
+          "_about": "Publisering av Workeren (jobben deploy i worker.yml). Bare main, uten godkjenning, og bare etter jobben origin. Deploytokenet, lesetokenet som finner databasen og Access-appen, e-postadressen til eieren, og tokenet som leser loggene til Workerne for Avansert (CF_ANALYTICS_TOKEN). ROTATION_REPORT_KEY: nøkkelen rapportene fra fornyeren av tokenene signeres med (token-rotator, scripts/setup.ps1). CF_BILLING_TOKEN: nøkkel som bare leser faktureringen, for startdagen på perioden i kostnadene (worker/src/usage.js).",
+          "secrets": ["CF_ANALYTICS_TOKEN", "CF_BILLING_TOKEN", "CLOUDFLARE_API_TOKEN_READ", "CLOUDFLARE_DEPLOY_TOKEN", "OWNER_EMAIL", "ROTATION_REPORT_KEY"]
         }
       },
       "pages": {
